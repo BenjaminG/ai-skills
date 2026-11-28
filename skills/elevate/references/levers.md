@@ -14,8 +14,12 @@ lever breaks decides its family, not the size of the pain.
 | | Remodel the data | Endless edge cases around one object | Explicit state machine, drop a derived field | Data migration; read paths change |
 | **Harden** | Make it idempotent | Duplicates after a retry | Idempotency key, dedupe on write | Needs a key the caller can provide |
 | | Make it observable | Silent failures found by users | Job history, alert after N attempts | Noise until thresholds are tuned |
+| | Bound every call | A slow dependency hangs requests or piles up workers | Timeout on each outbound call; retry only transient errors, with exponential backoff and jitter | Callers must handle the timeout; a retried write must be idempotent |
+| | Break the circuit | One failing dependency drags down every path that calls it | Circuit breaker; serve stale data or a simpler answer while it is open | A fallback to design per call site |
+| | Rate limit | One client or one burst saturates a shared resource | Token bucket per user, key or IP, counters in a shared store; 429 with Retry-After | Legitimate bursts refused until limits are tuned |
 | **Change when** | Make it asynchronous | A long action times out or is cancelled halfway | Answer at once, notify when ready | The UI must show a pending state |
 | | Precompute | A slow read repeated for a result that rarely changes | Materialized view, compute on write | Staleness and invalidation |
+| | Cache on read | The same read hits a slow source again and again | Cache-aside with a TTL; delete the key on write; jitter TTLs and lock the refill against stampedes | Stale reads; a cold cache after a restart sends every read to the source |
 | **Change where** | Offload | Heavy work on the servers that answer users | PDF rendering moved to a dedicated function behind a queue | A new runtime to deploy, monitor and pay for |
 | | Isolate | One load takes down another that has nothing to do with it | Dedicated pool, queue or quota | More capacity to size |
 | | Split reads and writes | Screens slow because of writes, or the reverse | Read replica, dedicated projection | Replication lag |
