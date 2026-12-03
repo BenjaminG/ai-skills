@@ -1,188 +1,182 @@
 ---
 name: orchestrate
-description: Run Linear tickets through Herdr (herdr-app with hc, or the older herdr multiplexer), one tab, one worktree and one `/implement` agent per ticket. Takes a list of unrelated tickets (all start at once, each opens its PR when done) or a stack whose blocks relations set a build order. Use when asked to orchestrate, run, or dérouler tickets, or given a parent ticket whose sub-issues carry a build order.
-argument-hint: "<parent-ticket | TICKET…>"
+description: Run a skill over a batch of Linear tickets or pull requests through Herdr, one tab, one worktree and one agent per item, and report each outcome in one table. `implement` builds tickets, in parallel or as a stack ordered by blocks relations; `quality-gate` or any other skill runs once per item. Use when asked to orchestrate, run, or dérouler a skill over several tickets or PRs, or given a parent ticket whose sub-issues carry a build order.
+argument-hint: "[skill] <TICKET | PR | parent-ticket | phrase>… [--max N] [--codex]"
 disable-model-invocation: true
 ---
 
 # Orchestrate
 
-Run every ready layer until no layer is left. A layer is one Linear ticket, one branch, one
-agent. You hold the graph. Each agent gets one ticket. A list of unrelated tickets is a graph with
-no edges: every layer is ready at once.
+Run one skill over a batch. An item is a Linear ticket or a pull request, and each item gets one
+worktree, one hc tab and one agent. You hold the batch, the order and the report. Each agent sees
+only its own item.
 
-This needs Herdr. Before anything else, pick the backend:
+`/orchestrate quality-gate #812 #815` gates two PRs. `/orchestrate BOF-100` builds the sub-issues
+of BOF-100 with `implement`, the default skill.
+
+This needs herdr-app. When `$HC_TERMINAL_ID` is empty, say you are not inside Herdr and stop. Run
+`hc --skill` once before step 2: it and `herdr-app --skill` document the hc commands below. The
+`linear-cli` skill documents the Linear ones.
+
+## Profiles
+
+A profile is what orchestrate knows about one skill. A skill without a profile runs as its own
+text says, pushes included, and passes when its result line (step 3) reads `done`.
+
+| | `implement` | `quality-gate` | any other skill |
+|---|---|---|---|
+| Items | tickets | PRs | tickets and PRs |
+| Order | `blocks` relations | none | none |
+| Before launch | `linear issue update <T> --state "In Progress" --assignee self` | nothing | nothing |
+| Prompt | `/implement <T>`, then the layer lines (step 2) | `/quality-gate` | `/<skill> <item>` |
+| Passed when | `git log <base>..HEAD` lists a commit and `git status --porcelain` prints nothing | the state file's `cache_key` starts with `git rev-parse HEAD` | result line `done` |
+| Then | open its PR (step 5) | verdict, BLOCKER count and report path go to the table | the result line's summary goes to the table |
+| Already done | its branch has a PR | same test as "Passed when" | never: it runs again |
+
+`implement` reports nothing a caller can read, and an idle agent only means it stopped: its check
+reads the repository. In Progress is the only state you set, because an unassigned Todo ticket with
+an agent on it looks untouched. Linear's GitHub integration moves the ticket after that.
+
+The `quality-gate` state file, from inside the worktree:
 
 ```bash
-if [ -n "${HC_TERMINAL_ID:-}" ]; then echo hc       # herdr-app, driven by hc
-elif [ "${HERDR_ENV:-}" = 1 ]; then echo herdr      # the older herdr multiplexer
-else echo none; fi
+state="$HOME/.claude/quality-gate-state/$(echo -n "$(git rev-parse --show-toplevel)" | shasum | cut -c1-12)/$(git rev-parse --abbrev-ref HEAD | tr / _).json"
+jq -r '.verdict, ([.findings[] | select(.tier == "BLOCKER")] | length)' "$state"
 ```
 
-`none`: say you are not inside Herdr and stop. Otherwise follow only the blocks for that backend.
-On `hc`, run `hc --skill` once before step 2.
+The full report is the `.report.md` beside it.
 
-The `linear-cli` skill documents the Linear commands. `hc --skill` and `herdr-app --skill`
-document the hc backend, the `herdr` skill the herdr one. Read them when a syntax is in doubt.
+## Step 1. Resolve the batch
 
-## Step 1. Resolve the graph
+Read the arguments: an optional skill name first (`implement` when absent), then the items, then
+`--max N` (4 when absent) and `--codex`.
 
-From a parent ticket, take its sub-issues. From a list of tickets, take the list. The order comes
-from relations, not from the hierarchy:
+- A ticket id, a PR number or a PR URL is one item.
+- A parent ticket stands for its sub-issues.
+- A phrase stands for the list it names: "mes PRs ouvertes" is `gh pr list --author @me --state open`.
 
-```bash
-linear issue relation list <TICKET>     # blocks / blocked by, per node
-```
+Fit each item to the skill:
 
-Each node becomes a layer with four values. Its ticket id, a short label, a branch name
-(`feat/<TICKET>-<kebab-slug>`), and its base. The base is the branch of the layer that blocks it,
-or `dev` for a node nothing blocks. A layer with no relation in either direction is **standalone**.
+- A skill that takes PRs turns a ticket into its open PR:
+  `gh pr list --state open --search <TICKET> --json number,headRefName,url`. A ticket without a PR
+  leaves the batch and goes to the table as `no PR`.
+- `implement` drops a PR item and says so.
+- An `implement` ticket is a layer. Read its relations with `linear issue relation list <T>`. Its
+  branch is `feat/<TICKET>-<kebab-slug>`. Its base is the branch of the layer that blocks it, or
+  `dev` when nothing blocks it (the default branch when the repo has no `dev`). A layer with no
+  relation in either direction is **standalone**.
+- An item whose profile says it is already done stays out of the run.
 
-Print the resolved graph with the order, each branch and each base. Wait for the user's go. After
-that one confirmation, run to the end without asking again.
+A ticket In Progress whose layer has not passed and that has no live agent in `hc ls` is an orphan
+from a dead run: name it. A stopped layer's agent survives a dead orchestrator
+(`--outlive-parent`): reuse its name rather than start a second agent.
 
-## Step 2. Run every ready layer
+Print the batch: item, skill, branch (and base for a layer), status (to run, already done, no PR).
+Wait for the user's go. After that one confirmation, run to the end without asking again.
 
-A layer is ready when every layer that blocks it has passed step 3. Start all ready layers at
-once, and start the next ones as their blockers pass.
+## Step 2. Launch the ready items, at most `--max` at a time
 
-For each layer, the board first, on both backends. An unassigned Todo ticket with an agent
-working on it looks exactly like an untouched one. In Progress is the only state you set: from
-there, Linear's GitHub integration moves the ticket as its PR opens and merges.
+An item is ready when every layer that blocks it has passed. Outside `implement`, every item is
+ready. Keep at most `--max` agents working, and start the next ready item as soon as one stops. An
+agent that waits for the user's answer keeps its slot.
 
-```bash
-linear issue update <TICKET> --state "In Progress" --assignee self
-```
-
-### On hc
-
-The tab is the agent's own terminal, shown in the orchestrator's space. The agent name is the
-ticket id in lowercase (`bof-123`): hc names allow only `a-z 0-9 - _`.
+For each item, run the profile's "Before launch", then:
 
 ```bash
-# 1. the worktree, from your own shell. The `wt` binary needs no interactive pane
-#    with --no-cd. It still copies the ignored files, node_modules included.
-command wt switch --create --base <base-branch> <branch> --no-cd --yes
+# 1. the worktree, from your own shell. --no-cd needs no interactive pane, and wt still copies
+#    the ignored files, node_modules included.
+command wt switch --create --base <base> <branch> --no-cd --yes   # implement layer
+command wt switch pr:<N> --no-cd --yes                             # PR, or a ticket's PR
+command wt switch --create feat/<TICKET>-<kebab-slug> --no-cd --yes # other ticket without a PR
 wt_dir=$(git worktree list --porcelain | awk -v b="refs/heads/<branch>" \
   '/^worktree /{p=$2} $2==b{print p}')
 
-# 2. the agent, as a tab in your space. --outlive-parent keeps a stopped layer
-#    readable after your session ends. Do not pass the prompt on the command
-#    line: hc then counts the startup idle as a finished turn.
+# 2. the agent, as a tab in your space. The name is the item in lowercase (bof-123, pr-812):
+#    hc names allow only a-z 0-9 - _. Do not pass the prompt on the command line: hc then counts
+#    the startup idle as a finished turn.
 space=$(hc get "$HC_TERMINAL_ID" --json | jq -r '.labels["herdr.space"]')
-hc run --bg --name <ticket-slug> --cwd "$wt_dir" --outlive-parent \
+hc run --bg --name <name> --cwd "$wt_dir" --outlive-parent \
   --label herdr.space="$space" claude --dangerously-skip-permissions
-hc wait <ticket-slug>                     # returns idle once Claude is ready
+hc wait <name>                                   # returns idle once Claude is ready
 
-# 3. name the tab after the layer.
-tab=$(herdr-app ls | jq -r --arg t "$(hc get <ticket-slug> --json | jq -r .address)" \
+# 3. name the tab after the item.
+tab=$(herdr-app ls | jq -r --arg t "$(hc get <name> --json | jq -r .address)" \
   '.spaces[].tabs[] | select(any(.terminals[]; .terminal == $t)) | .id')
-herdr-app do tab.rename --id "$tab" --name "<TICKET> <short label>"
+herdr-app do tab.rename --id "$tab" --name "<item> <short label>"
 ```
 
-For Codex, launch `codex --no-daemon --dangerously-bypass-approvals-and-sandbox` instead of
-`claude …`. Without `--no-daemon` its commands run outside hc.
-
-### On herdr
-
-```bash
-# 1. a tab on the MAIN repo. `wt` does the moving, you do not.
-herdr tab create --workspace "$HERDR_WORKSPACE_ID" --cwd "$PWD" \
-  --label "<TICKET> <short label>" --no-focus
-
-# 2. the worktree, from the pane. `wt` is a zsh function, so only an interactive
-#    pane resolves it. `wt switch --create` copies the ignored files, node_modules
-#    included, so the worktree needs no install.
-herdr pane run <pane> "wt switch --create --base <base-branch> <branch>"
-
-# 3. wait on a content marker, not on a shell prompt. Prompt regexes time out.
-until herdr pane read <pane> --source detection --lines 10 2>/dev/null \
-  | grep -q '<worktree-dir-name>'; do sleep 2; done
-
-# 4. ccy is claude --dangerously-skip-permissions
-#    cxy is codex --dangerously-bypass-approvals-and-sandbox
-herdr agent start <ticket-slug> --kind claude --pane <pane> -- --dangerously-skip-permissions
-```
-
-Use `--kind codex -- --dangerously-bypass-approvals-and-sandbox` when the user asked for Codex on
-this run.
-
-Then give the agent its work. The prompt stays short, because the agent reads its own ticket:
+Then send the profile's prompt with `hc send <name> "<text>"`. The prompt starts with the slash
+command: a `/skill` inside a sentence does not load the skill, and the agent reads it as plain
+text. A layer adds its lines after the command, because `implement` reads its arguments as free
+text:
 
 ```
-Tu es la couche <n>/<N> d'un lot de tickets. Branche `<branch>`, basée sur `<base>`.
-Lis le ticket : linear issue view <TICKET>
-
 /implement <TICKET>
 
+Couche <n>/<N> d'un lot orchestré. Branche `<branch>`, basée sur `<base>`.
 Commite sur la branche courante. Laisse le push et la PR à l'orchestrateur.
 ```
 
-Send it:
+Every other skill gets `/<skill> <argument>` alone, because text after it would reach the skill as
+arguments.
 
-- hc: `hc send <ticket-slug> "<text>"`, then `hc wait --children any` until a layer reports. A
-  `timeout` reason is a check-in: wait again. Never sleep or poll.
-- herdr: `herdr agent prompt <name> "<text>" --wait --timeout 3600000`.
+With `--codex`, launch `codex --no-daemon --dangerously-bypass-approvals-and-sandbox` instead of
+`claude …` (without `--no-daemon`, its commands run outside hc), and name the skill in words:
+`Use the <skill> skill on <argument>.`
 
-## Step 3. Check the repository, not the agent
+## Step 3. Wait, then read the result line
 
-`/implement` runs its own tests and review and reports nothing a caller can read. `idle` and
-`done` only mean the agent stopped. Read the repository instead:
+Wait with `hc wait --children any` until a child reports. A `timeout` reason is a check-in: wait
+again. Never sleep or poll.
 
-```bash
-git -C <worktree> log --oneline <base>..HEAD     # must list at least one commit
-git -C <worktree> status --porcelain             # must print nothing
-```
-
-When both commands pass, the layer has passed: close its tab, and open its PR now if it is
-standalone (step 5's commands). Keep the worktree: a later layer may need to go back. The ticket
-stays In Progress.
+A `blocked` child goes to step 4. When a child's turn ends, ask it for its result line, wait for
+that turn, then read it:
 
 ```bash
-hc kill <ticket-slug>; hc rm <ticket-slug>     # hc: the tab closes with its terminal
-herdr tab close <tab>                          # herdr
+hc send <name> "Réponds par une seule ligne, sans rien faire d'autre : ORCHESTRATE: <done|failed|question> — <résumé en une phrase>"
+hc read <name> --lines 0 | grep -oE 'ORCHESTRATE: (done|failed|question).*' | tail -1
 ```
 
-When either fails, leave the ticket as it is, leave the tab and the agent running so the user
-can read them, tell the user which layer stopped and what the two commands printed, and carry on
-with the layers this one does not block. Layers above it stay unstarted.
+The request shows `<done|failed|question>` on screen, which the pattern does not match. A
+`question` line goes to step 4. Otherwise, run the profile's "Passed when" in the worktree.
+
+- **Passed**: close the tab with `hc kill <name>; hc rm <name>`, keep the worktree, run the
+  profile's "Then", and launch the next ready item.
+- **Not passed**: leave the ticket, the tab and the agent as they are, keep what the check
+  printed for the table, and carry on with the items it does not block. Layers above it stay
+  unstarted.
 
 ## Step 4. Send every question to the user
 
-An agent reports `blocked` when it hit a question its ticket did not answer. Relay the question to
-the user with the layer it came from, and keep the other layers moving. The user answers, and you
-forward that answer.
-
-| | hc | herdr |
-|---|---|---|
-| Spot it | `hc wait --children any` returns it, or `hc get <name>` | `herdr agent get <name>` |
-| Read it | `hc read <name> --lines 0` | `herdr agent read <name> --source visible` (a blocked agent refuses a large `--lines`) |
-| Answer | `hc send --force <name> "<answer>"` | `herdr agent prompt <name> "<answer>"` |
+Relay the question with the item it came from, and keep the other items moving. Read it with
+`hc read <name> --lines 0`. Forward the user's answer with `hc send --force <name> "<answer>"`,
+then go back to step 3 for that item.
 
 `--force` is for relaying the user's answer to a question only. Never use it to get past a
 permission prompt.
 
-## Step 5. Open the PRs
+## Step 5. Open the `implement` PRs
 
-Standalone layers already have their PR from step 3. Once no layer is left, or whenever the
-user asks for it earlier, open the stacked layers from the bottom up:
+A standalone layer opens its PR as soon as it passes. Stacked layers open theirs from the bottom
+up, once no layer is left or when the user asks earlier:
 
 ```bash
-gh pr create --base <base-branch> --head <branch> --title "…" --body "…"
+gh pr create --base <base> --head <branch> --title "…" --body "…"
 linear issue link <TICKET> <pr-url>
 ```
 
 No layer moved during the run, so nothing needs a rebase and `gh stack` stays out of it. Stage
-explicit paths if anything still needs committing from a worktree, because `git add .` there
-stages 33 symlinked entries.
+explicit paths if anything still needs a commit from a worktree, because `git add .` there stages
+33 symlinked entries.
+
+## Step 6. Report
+
+The run ends when no item is ready or working. Print one table: item, skill, status (passed,
+failed, question pending, no PR, already done), the profile's "Then" or the result line's summary,
+and the tab left open when it did not pass.
 
 ## Resuming
 
-There is no state file. The branches and their PRs are the state. Running the skill again on
-the same tickets resolves the graph again and treats a layer as passed when its branch has a PR,
-or when step 3's two commands pass on its worktree. It restarts at the ready layers.
-
-A ticket In Progress whose layer has not passed and has no live agent is an orphan from a dead run. Compare the board against
-`hc ls` (hc) or `herdr agent list` (herdr) in step 1 and name the orphans before asking for the
-go. On hc, a stopped layer's agent survives a dead orchestrator (`--outlive-parent`): reuse its
-name rather than starting a second one.
+There is no state file of orchestrate's own. Branches, PRs and quality-gate state files are the
+state. Running the skill again on the same items resolves the batch again, and each profile's
+"Already done" row skips what is finished.

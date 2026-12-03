@@ -67,7 +67,7 @@ See the [`skills` CLI docs](https://www.skills.sh/docs) for scoping flags (`-g` 
 | `interview` | One-question-at-a-time clarification loop |
 | `investigate` | Structured investigation workflow |
 | `reproduce` | Reproduce a ticket's bug in the local app on unfixed code: captures, steps and a replayable start state; a second run checks the fix |
-| `orchestrate` | Run Linear tickets through Herdr, one `/implement` tab each: unrelated tickets in parallel, or a dependency-ordered stack |
+| `orchestrate` | Run a skill over Linear tickets or PRs through Herdr, one tab each: `/implement` in parallel or as a dependency-ordered stack, `quality-gate` or any other skill once per item |
 | `retrospective` | Reflect on the work done on the current branch vs main |
 | **Herdr** | |
 | `herdr-mod` | Build a Herdr app mod; `--publish` shares it on herdr.dev/mods |
