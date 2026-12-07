@@ -66,6 +66,7 @@ See the [`skills` CLI docs](https://www.skills.sh/docs) for scoping flags (`-g` 
 | `innovate` | Generate divergent solutions for a problem |
 | `interview` | One-question-at-a-time clarification loop |
 | `investigate` | Structured investigation workflow |
+| `next-up` | Where a pod, project or ticket stands and its next steps in order, each with its wait, from the tracker, PRs, Slack and past sessions |
 | `reproduce` | Reproduce a ticket's bug in the local app on unfixed code: captures, steps and a replayable start state; a second run checks the fix |
 | `orchestrate` | Run a skill over Linear tickets or PRs through Herdr, one tab each: `/implement` in parallel or as a dependency-ordered stack, `quality-gate` or any other skill once per item |
 | `retrospective` | Reflect on the work done on the current branch vs main |
