@@ -17,7 +17,8 @@ Markers come from assets/record.js:
   wait     sped up to last WAIT_TO seconds (server work)
   chapter  a showcase shot or a pr-demo scenario, by its label
   act      a click or a typing, with the element's box: the camera zooms on it
-  focus    showcase: zoom deeper on an element (box null: zoom out); overrides the acts
+  focus    showcase: ring an element and zoom deeper on it (zoom false: ring only; box null: off);
+           overrides the acts
   move     the cursor going from one point to another, and its shape there; click: the cursor pressing
 """
 import argparse
@@ -132,9 +133,10 @@ def zooms(markers, cs, ce, opening=None):
     """Camera targets of a chapter in recording time: [{t, box, light}], box None = whole page.
 
     Each act zooms on its element and holds HOLD seconds; a sooner act pans there instead. A wait
-    or a cut zooms out, and so does the chapter's last END_CLEAR seconds. An explicit focus zooms deeper on
-    its element and silences the acts until the next focus marker. Nothing zooms before `opening`:
-    the chapter shows the whole page first.
+    or a cut zooms out, and so does the chapter's last END_CLEAR seconds. An explicit focus lights its
+    element (stage.html rings it) and zooms deeper on it, or leaves the camera on the whole page when
+    its marker says zoom false; either way it silences the acts until the next focus marker. Nothing
+    zooms before `opening`: the chapter shows the whole page first.
     """
     opening = cs if opening is None else opening
     inside = sorted((m for m in markers if cs <= m["start"] <= ce), key=lambda m: m["start"])
@@ -162,7 +164,8 @@ def zooms(markers, cs, ce, opening=None):
     if until is not None:
         out.append({"t": until, "box": None, "light": False})
     out = [z for z in out if not is_held(z["t"])]
-    out += [{"t": max(f["start"], opening), "box": f.get("box"), "light": bool(f.get("box"))} for f in focus]
+    out += [{"t": max(f["start"], opening), "box": f.get("box"), "light": bool(f.get("box")),
+             **({"zoom": False} if f.get("zoom") is False else {})} for f in focus]
     out = sorted(out, key=lambda z: z["t"])
 
     def stays_in(i):
@@ -407,6 +410,9 @@ def self_test():
     assert [(e["t"], e["box"] and e["box"]["x"]) for e in z] == [(11, 1), (16, None)], z
     z = zooms([{"kind": "focus", "label": "card", "start": 10, "end": 10, "box": box(9)}], 10, 20, 11)
     assert [(e["t"], e["light"]) for e in z] == [(11, True)], z
+    # A ring-only focus keeps its flag for the stage and still silences the act under it.
+    z = zooms([act(12, 13, 1), {"kind": "focus", "label": "row", "start": 11, "end": 11, "box": box(9), "zoom": False}], 10, 20, 11)
+    assert [(e["t"], e["light"], e.get("zoom")) for e in z] == [(11, True, False)], z
 
     # Jumps, on a card then a chapter with a cut 5 s in, every frame a little noisy. Found: a frame
     # alone in changing much, and the cut. Left out: a change in the card, one at the shot change, a

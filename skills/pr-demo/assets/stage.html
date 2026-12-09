@@ -21,6 +21,8 @@
     --font-mono: ui-monospace, Menlo, monospace;
     /* the color the scene fades toward under a chapter's title, at full strength */
     --veil: rgba(6, 8, 11, .6);
+    /* the outline a lit focus draws around its element */
+    --ring: #ff6b2c;
     /* --band, unset here: a strip of the brand's colors under titles, e.g.
        linear-gradient(90deg, #f3bc77 0 50%, #d4a5f6 0); it draws itself from left to right */
   }
@@ -50,6 +52,15 @@
   #shot { display: block; }   /* natural size: the recording's viewport, in the markers' coordinates */
   #wash { position: absolute; inset: 0; background: var(--veil); pointer-events: none; }
   .band { width: 640px; height: 8px; margin-top: 44px; background: var(--band); }
+  #ring { position: absolute; display: none; pointer-events: none; border: 4px solid var(--ring); border-radius: 12px;
+          box-shadow: 0 0 0 8px color-mix(in oklab, var(--ring) 18%, transparent), 0 0 28px color-mix(in oklab, var(--ring) 35%, transparent); }
+  /* a lower third: the chapter's title in a corner for the whole chapter, its bar filling with the time */
+  #lower { position: absolute; left: 64px; bottom: 56px; width: 780px; padding: 30px 32px; box-sizing: border-box; border-radius: 16px;
+           overflow: hidden; display: none; background: rgba(14, 16, 20, .94); color: #fff; box-shadow: 0 24px 60px rgba(0,0,0,.35); }
+  #lower .bar { position: absolute; left: 0; top: 0; height: 5px; background: var(--accent); }
+  #lower .kick { font-family: var(--font-mono); font-size: 18px; letter-spacing: .18em; text-transform: uppercase; color: var(--accent); }
+  #lower .head { font-family: var(--font-display); font-size: 48px; line-height: 1.1; margin-top: 12px; }
+  #lower .sub { font-size: 24px; line-height: 1.35; color: rgba(255,255,255,.72); margin-top: 10px; }
   #cursor { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; pointer-events: none; }
   #cursor svg { position: absolute; display: none; overflow: visible; }
 </style>
@@ -60,7 +71,7 @@
 <div id="root">
   <section id="card" class="layer"></section>
   <section id="chapter" class="layer"><div id="scene">
-    <div id="frame"><div id="inner"><img id="shot" alt="">
+    <div id="frame"><div id="inner"><img id="shot" alt=""><div id="ring"></div>
       <!-- the macOS cursors, 1.5x, each placed so its hotspot sits on #cursor's origin -->
       <div id="cursor">
         <svg data-shape="default" viewBox="0 0 18 26" width="27" height="39" style="left:-1.5px;top:-1.5px"><path d="M1 1 L1 20.5 L5.6 16.2 L8.7 23.6 L11.9 22.2 L8.9 15 L15.2 15 Z"
@@ -73,7 +84,8 @@
     </div></div>
   </div>
   <div id="wash"></div>
-  <div id="title"><span class="pill"></span><div class="caption"></div><div class="band"></div></div></section>
+  <div id="title"><span class="pill"></span><div class="caption"></div><div class="band"></div></div>
+  <div id="lower"><div class="bar"></div><div class="kick"></div><div class="head"></div><div class="sub"></div></div></section>
 </div>
 <script>
   const SW = 1920, SH = 1080;     // the stage
@@ -201,7 +213,7 @@
       if (at !== null && to !== FULL && !toLight && f.box && !f.light && inView(to, f.box)) continue;
       // a target that comes before the last one is reached leaves from where the camera is
       if (at !== null) from = between(from, to, spring((f.t - at) / ZOOM));
-      to = viewFor(f.box, f.light); toLight = !!f.light; at = f.t;
+      to = f.zoom === false ? FULL : viewFor(f.box, f.light); toLight = !!f.light; at = f.t;
     }
     if (at === null) return FULL;
     return between(from, to, spring((lt - at) / ZOOM));
@@ -229,6 +241,29 @@
     const u = 1 - k;
     return { x: u * u * a.x + 2 * u * k * c.x + k * k * b.x, y: u * u * a.y + 2 * u * k * c.y + k * k * b.y };
   }
+  // The ring around a lit focus's element (inside #inner: it zooms with the page), in over 0.3 s, out over 0.2 s.
+  const RING_PAD = 8;
+  function drawRing(focus, lt) {
+    const i = focus.findLastIndex((f) => f.t <= lt), f = focus[i], prev = focus[i - 1];
+    let lit = null, k = 0;
+    if (f?.light) { lit = f; k = ease((lt - f.t) / 0.3); }
+    else if (prev?.light && lt - f.t < 0.2) { lit = prev; k = 1 - (lt - f.t) / 0.2; }
+    const ring = $('#ring');
+    ring.style.display = lit ? 'block' : 'none';
+    if (!lit) return;
+    const b = lit.box;
+    Object.assign(ring.style, { left: `${b.x - RING_PAD}px`, top: `${b.y - RING_PAD}px`,
+      width: `${b.width + 2 * RING_PAD}px`, height: `${b.height + 2 * RING_PAD}px`, opacity: k });
+  }
+  // A lower third: up from 0.2 s, its bar across the card as the chapter plays.
+  function drawLower(s, lt) {
+    const low = $('#lower');
+    low.style.display = s.lower ? 'block' : 'none';
+    if (!s.lower) return;
+    enter(low, ease((lt - 0.2) / 0.5));
+    $('#lower .bar').style.width = `${clamp(lt / s.dur, 0, 1) * 100}%`;
+  }
+
   function drawCursor(cur, lt) {   // inside #inner: it zooms with the page
     const el = $('#cursor');
     const moves = cur?.moves || [], clicks = cur?.clicks || [];
@@ -265,6 +300,9 @@
           const w = el('span', 'w'); w.append(el('span', '', word));
           return i ? [' ', w] : [w];
         }));
+        $('#lower .kick').textContent = [s.label, s.kicker].filter(Boolean).join(' · ');
+        $('#lower .head').textContent = s.caption || '';
+        $('#lower .sub').textContent = s.subtitle || '';
       }
     }
     $('#root').style.opacity = clamp(Math.min(lt / FADE_IN, (s.dur - lt) / FADE_OUT), 0, 1);
@@ -291,6 +329,8 @@
     // under its title the scene goes soft and fades toward --veil
     scene.style.filter = [bx || by ? 'url(#mb)' : '', veil ? `blur(${16 * veil}px)` : ''].join(' ').trim() || 'none';
     $('#wash').style.opacity = veil;
+    drawRing(focus, lt);
+    drawLower(s, lt);
     drawCursor(s.cursor, lt);
   };
 </script>

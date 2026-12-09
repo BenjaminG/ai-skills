@@ -13,7 +13,9 @@ Usage:
   timeline.py --self-test
 
 A chapter plays its recording at 1x: it lasts as long as its action or its voice line (plus GAP),
-whichever is longer, then holds its last frame TAIL seconds so the viewer reads the result. The
+whichever is longer, then holds its last frame TAIL seconds so the viewer reads the result. It opens
+on its title over the whole screen (INTRO), or, with "titles": "lower" in the script, keeps its title
+in a lower third for its whole length and starts at once. The
 voice stops when its line ends: silence while the action finishes is natural. Without voice the
 chapter also lasts long enough to read its caption.
 """
@@ -33,9 +35,9 @@ INTRO = 1.8         # a chapter opens on its title, over its first frame held st
 VOICE_WPS = 2.6     # words per second of a voice line, for the estimate
 
 
-def estimate(shot, voiced):
+def estimate(shot, voiced, lower=False):
     """Seconds a shot should last, before any recording exists."""
-    intro = INTRO if shot["kind"] == "chapter" and shot.get("caption") else 0.0
+    intro = INTRO if shot["kind"] == "chapter" and shot.get("caption") and not lower else 0.0
     if voiced and shot.get("voice"):
         return round(engine.words(shot["voice"]) / VOICE_WPS + GAP + intro, 1)
     texts = [shot.get("caption")] if shot["kind"] == "chapter" else engine.card_text(shot)
@@ -61,7 +63,7 @@ def table(script):
     rows = [head, "|" + "---|" * (head.count("|") - 1)]
     lab, total = labels(script["shots"]), 0.0
     for s in script["shots"]:
-        sec = estimate(s, voiced)
+        sec = estimate(s, voiced, script.get("titles") == "lower")
         total += sec
         if s["kind"] == "card":
             name = f"card · {s.get('title', '')}"
@@ -92,7 +94,10 @@ def build(script, named, voice_dir):
     t = 0.0
     for s in tl["shots"]:
         if s["kind"] == "chapter" and s.get("caption"):
-            with_intro(s)
+            if script.get("titles") == "lower":
+                s["lower"] = True
+            else:
+                with_intro(s)
         s["start"] = round(t, 3)
         t += s["dur"]
     tl["duration"] = round(t, 3)
@@ -169,6 +174,12 @@ def self_test():
     tl = build(script, [("main", rec), ("main", retake)], None)
     assert [(s["id"], s.get("rec")) for s in tl["shots"]] == [("intro", None), ("before", "main"), ("c1", "main-2")]
     assert tl["shots"][2]["map"][1][1] == 1 and set(tl["recs"]) == {"main", "main-2"}, tl
+    # Lower-third titles: no INTRO, the action starts at once, the title stays up the whole chapter.
+    tl = build({**script, "titles": "lower"}, [("main", rec)], None)
+    c1 = tl["shots"][2]
+    assert c1["lower"] and "intro" not in c1 and c1["dur"] == 10.5 and c1["map"][0][0] == 0, c1
+    c = script["shots"][2]
+    assert estimate(c, False, lower=True) == round(estimate(c, False) - INTRO, 1)
 
     t = table({"voice": True, "shots": [{"id": "c1", "kind": "chapter", "caption": "The brief",
                                          "show": "brief card", "voice": "one two three four five six seven eight nine ten eleven twelve thirteen"}]})

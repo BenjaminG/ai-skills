@@ -15,9 +15,9 @@ const path = require('path');
 const { once } = require('events');
 const { spawn, execFileSync } = require('child_process');
 
-// A two-shot timeline over a still of the app: the card, then a chapter whose title is up at 0.9 s,
-// whose whole window shows at 2.6 s and whose zoom has settled at 4.8 s. Returns render's arguments
-// to film those four frames.
+// A three-shot timeline over a still of the app: the card, then a chapter whose title is up at 0.9 s,
+// whose whole window shows at 2.6 s and whose zoom has settled at 4.8 s, then a chapter titled in a
+// lower third with a ring and no zoom (at 1.8 s). Returns render's arguments to film those five frames.
 function preview(theme, still, dir) {
   if (!theme || !still || !dir) throw new Error('usage: render.js --preview <theme.css> <app-screenshot.png> <dir>');
   fs.mkdirSync(dir, { recursive: true });
@@ -25,14 +25,17 @@ function preview(theme, still, dir) {
   const video = path.join(dir, 'app.mp4');
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-loop', '1', '-i', still, '-t', '2', '-r', '30',
     '-vf', 'scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080,format=yuv420p', video]);
-  const tl = { fps: 60, size: [1920, 1080], duration: 9, recs: { main: { video, fps: 30 } }, shots: [
+  const tl = { fps: 60, size: [1920, 1080], duration: 12, recs: { main: { video, fps: 30 } }, shots: [
     { id: 'card', kind: 'card', start: 0, dur: 3, kicker: 'Weekly update', title: 'A new feature,', accent: 'shown', subtitle: 'What it does for the user', badges: ['Preview'] },
     { id: 'chapter', kind: 'chapter', rec: 'main', start: 3, dur: 6, label: '01', caption: 'The title of a chapter', intro: 1.8,
       map: [[0, 0], [6, 0]], focus: [{ t: 3.0, box: { x: 760, y: 420, width: 400, height: 160 }, light: true }], cursor: { moves: [], clicks: [] } },
+    { id: 'lower', kind: 'chapter', rec: 'main', start: 9, dur: 3, label: '02', kicker: 'A section', caption: 'A title in a corner',
+      subtitle: 'One line on what the viewer sees.', lower: true, map: [[0, 0], [3, 0]],
+      focus: [{ t: 0.5, box: { x: 760, y: 420, width: 400, height: 160 }, light: true, zoom: false }], cursor: { moves: [], clicks: [] } },
   ] };
   const tlPath = path.join(dir, 'timeline.json');
   fs.writeFileSync(tlPath, JSON.stringify(tl));
-  return [tlPath, '--at', '2.4,3.9,5.6,7.8'];
+  return [tlPath, '--at', '2.4,3.9,5.6,7.8,10.8'];
 }
 
 const WORKERS = Math.max(1, Math.min(4, os.cpus().length - 2));

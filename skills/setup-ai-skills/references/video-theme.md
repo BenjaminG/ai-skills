@@ -47,8 +47,9 @@ Take a 1920×1080 screenshot of a typical screen of the app, then run pr-demo's 
 NODE_PATH=<the app repo's node_modules holding playwright> node <pr-demo>/scripts/render.js --preview docs/agents/video-theme.css <screenshot.png> <scratch dir>
 ```
 
-Read the four frames. Each font renders in its own face (no system fallback), the chapter's title
-reads clearly over the veiled app, the window stands out from the scene. Show the frames to the user,
+Read the five frames. Each font renders in its own face (no system fallback), the chapter's title
+reads clearly over the veiled app, the window stands out from the scene, the ring stands out from
+the app, and the lower third (the last frame) reads clearly. Show the frames to the user,
 apply their changes and run the preview again, until they approve.
 
 ## Retirable sources

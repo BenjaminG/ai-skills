@@ -13,16 +13,19 @@ one feature, longer for an exhaustive tour. It runs as a sequence of **shots**, 
 - a **card**: kicker, title, subtitle, badges, or a title with an accent, on the brand background;
 - a **chapter**: it opens on its title over the whole screen, the numbered pill (or a label such as
   `Before`) and the caption rising word by word over its first frame, held still and blurred, then
-  leaving for the action. The app plays in a window on a gradient of the brand's color. The camera films the whole scene, Screen Studio
+  leaving for the action. With `"titles": "lower"` in the script, the title sits instead in a lower
+  third, a dark card at the bottom left, for the whole chapter, its bar filling as the chapter plays,
+  and the action starts at once. The app plays in a window on a gradient of the brand's color. The camera films the whole scene, Screen Studio
   style: it zooms in on the first click or typing, stays zoomed and pans while the actions follow each
-  other, zooms deeper on the element the voice is about, and blurs its fast moves. A drawn cursor
+  other, rings the element the voice is about and zooms deeper on it (or only rings it), and blurs its
+  fast moves. A drawn cursor
   glides between the clicks, as a hand on links and buttons and a text bar on fields.
 
 The montage is pr-demo's engine (`$DEMO/scripts/engine.py`, `assets/stage.html`, `scripts/render.js`);
 this skill adds the script, the cards' brand and the voice.
 
-A card lasts as long as its voice line. A chapter opens on its title for 1.8 s, its voice line
-starting as the title leaves, then plays its action at real speed, lasts as long as the
+A card lasts as long as its voice line. A chapter opens on its title for 1.8 s (none with lower
+titles), its voice line starting as the title leaves, then plays its action at real speed, lasts as long as the
 action or its voice line, whichever is longer, then holds its last frame 1.5 s. With `--no-voice`, a
 shot also lasts the time to read it.
 
@@ -72,13 +75,13 @@ file. A chapter shows one thing.
 Write `DIR/script.json`:
 
 ```json
-{"lang": "en", "voice": true, "shots": [
+{"lang": "en", "voice": true, "titles": "full", "shots": [
   {"id": "intro", "kind": "card", "kicker": "Weekly update · Nov 6, 2026", "title": "Redesign pod",
    "subtitle": "This week's progress", "badges": ["Work in progress"], "voice": "..."},
   {"id": "before", "kind": "chapter", "rec": "before", "label": "Before", "caption": "Split across five tabs",
    "show": "the old deal page, tab by tab", "voice": "..."},
-  {"id": "twin", "kind": "chapter", "caption": "What your twin needs from you",
-   "show": "zoom on the focus card", "voice": "..."},
+  {"id": "twin", "kind": "chapter", "caption": "What your twin needs from you", "kicker": "Deal page",
+   "subtitle": "The three things to do before the call.", "show": "zoom on the focus card", "voice": "..."},
   {"id": "outro", "kind": "card", "title": "One page.", "accent": "The whole deal.", "kicker": "AM Twin", "voice": "..."}
 ]}
 ```
@@ -87,6 +90,10 @@ Write `DIR/script.json`:
 - `voice`: one or two spoken sentences, 25 words at most, in `lang`. With `--no-voice`, set
   `"voice": false` and write no `voice` field.
 - `rec`: `before` for a chapter filmed on the base branch; `main` (the default) otherwise.
+- `titles`: `full` (the default) opens each chapter on its title over the whole screen. Set `lower`
+  for five chapters or more in about a minute: the title stays up in a lower third and costs no
+  time. A lower third shows the pill text and `kicker` (a section name, two words), the `caption`, and
+  `subtitle` (one sentence, 12 words at most); a full-screen title shows neither `kicker` nor `subtitle`.
 
 Pass the captions, card texts and voice lines through the `humanizer` skill. Then show
 `python3 $SKILL/scripts/timeline.py table DIR/script.json` and apply the user's changes until they
@@ -128,8 +135,10 @@ and write the scenario with pr-demo's helpers. Then:
   for a second before the first zoom;
 - act through `click` and `type`: the camera zooms on each of them on its own, and the cursor follows;
 - call `await focus('<label>', locator)` when the voice turns to an element no click names (a card, a
-  result), and `await focus('<label>', null)` to zoom out: a focus holds the camera on its element
-  until the next `focus`, or until the page moves under it. A click, a `cut`, a `wait`,
+  result), and `await focus('<label>', null)` to end it: a focus rings its element and holds the camera
+  on it until the next `focus`, or until the page moves under it. To ring the element and keep the
+  whole page in view, pass `{ zoom: false }` as the third argument. Use it for an element large enough
+  to read without a zoom (a column, a card, a row of a table). A click, a `cut`, a `wait`,
   `scroll(locator)` and `press(key)` end it; scroll and close dialogs through them, never `p.mouse.wheel` or
   `p.keyboard`. The helpers scroll only when the element is off screen, in a glide the camera films;
   `scrollIntoViewIfNeeded`, `scrollBy` and `scrollTo` move the page in one frame: only inside a `cut`;

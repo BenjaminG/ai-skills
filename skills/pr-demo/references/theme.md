@@ -19,6 +19,7 @@ below and may restyle any of the selectors listed. Without a theme the stage is 
 | `--window-radius` | the window's corners | 14px |
 | `--veil` | the color the scene fades toward under a chapter's title, at full strength (give it an alpha) | `rgba(6, 8, 11, .6)` |
 | `--band` | a strip under each title, drawn from left to right; unset, no strip | unset |
+| `--ring` | the outline a lit `focus` draws around its element | orange |
 
 `--band` takes any background, usually the brand's palette as hard stops:
 `linear-gradient(90deg, #f3bc77 0 33.3%, #d4a5f6 0 66.6%, #99ccc1 0)`.
@@ -31,9 +32,12 @@ below and may restyle any of the selectors listed. Without a theme the stage is 
 | `#title`, `.pill`, `.caption` | a chapter's title: its block, its number, its words |
 | `.band` | the strip, on cards and titles (size, spacing) |
 | `#frame` | the app's window: border, shadow |
+| `#ring` | the outline of a lit focus: width, radius, glow |
+| `#lower`, `#lower .bar`, `#lower .kick`, `#lower .head`, `#lower .sub` | a lower-third title: its card, its progress bar, its kicker, title and subtitle |
 
 Leave alone what `stage.html` animates: `transform`, `opacity`, `clip-path` and `filter` of these
-elements, and the size and place of `#frame`, which the camera relies on.
+elements, the size and place of `#frame`, which the camera relies on, the place of `#ring` and the
+width of `#lower .bar`.
 
 ## Fonts
 
@@ -47,4 +51,5 @@ NODE_PATH=<dir holding playwright> node scripts/render.js --preview <theme.css> 
 ```
 
 writes `<dir>/at-2.4.png` (a card), `at-3.9.png` (a chapter's title over the app),
-`at-5.6.png` (the whole window on the scene) and `at-7.8.png` (a zoom), in a few seconds.
+`at-5.6.png` (the whole window on the scene), `at-7.8.png` (a zoom, ringed) and `at-10.8.png` (a
+lower-third title and a ring without zoom), in a few seconds.

@@ -102,7 +102,8 @@ async (page) => {
     }
     return box;
   };
-  const focus = async (label, locator) => { // showcase: zoom on this element and light it from now on (null: zoom out)
+  // showcase: ring this element and zoom on it from now on (null: off). { zoom: false } rings it on the whole page.
+  const focus = async (label, locator, { zoom = true } = {}) => {
     let box = null;
     if (locator) {
       const scrolledAt = at();
@@ -112,7 +113,7 @@ async (page) => {
         if (!now || Math.abs(now.x - lit.box.x) > 2 || Math.abs(now.y - lit.box.y) > 2) unlight(scrolledAt);
       }
     }
-    markers.push({ kind: 'focus', label, start: at(), end: at(), box });
+    markers.push({ kind: 'focus', label, start: at(), end: at(), box, ...(box && !zoom ? { zoom: false } : {}) });
     lit = box ? { locator, box } : null;
   };
   const scroll = async (locator) => { unlight(); await reveal(locator); };
