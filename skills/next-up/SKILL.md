@@ -14,8 +14,8 @@ Leading words:
 - **Target**: what the user asked about. A **group** (pod, initiative, project) or a **ticket**.
 - **Fact**: one dated line with its source link: a state change, a merge, a message, a decision.
 - **Wait**: a step held by a person or an event (a review, an infra request, a release, an answer).
-- **Open question**: a question or a request still without its answer, in Slack or in a session
-  (see `references/readers.md`).
+- **Open question**: a question or a request still without its answer, with a **source**: the
+  message where a person asked it (see `references/readers.md`).
 - **Window**: the period whose facts the run reads, from its start date to today.
 
 ## 1. Resolve the target
@@ -62,11 +62,11 @@ sessions. Each returns facts in the window, the open questions it saw, and `unav
 for what it could not read.
 
 - Group: dispatch the three readers as read-only subagents in parallel. Each brief holds the
-  target, its ticket ids, the window and its reader's section, copied in full.
+  target, its ticket ids, the window, its reader's section and the Open questions section, copied in full.
 - Ticket: run the three readers yourself, one after the other.
 
-**Done when** each reader returned its facts or its `unavailable` line, and every fact carries a
-date and a link.
+**Done when** each reader returned its facts or its `unavailable` line, every fact carries a
+date and a link, and every open question carries its source link or sits under `unsourced`.
 
 ## 4. Order the steps
 
@@ -74,8 +74,9 @@ A **step** is one action by one person, phrased as a verb: "ask Khalil for the p
 "merge #26851", "switch the shadow flag on in prod".
 
 1. Derive steps from what the facts leave undone: open tickets, red CI, PRs without review, merged
-   code not yet released, flags not yet on, open questions, promises made in sessions. A ticket in
-   Done whose code is not in production, or whose flag is still off, still yields a step.
+   code not yet released, flags not yet on, open questions with a source, promises made in
+   sessions. A ticket in Done whose code is not in production, or whose flag is still off, still
+   yields a step.
 2. Join each step to its wait, with the person or the event that holds it.
 3. Split the **main path** (the steps toward the target's goal or its next milestone) from side
    work (cleanup, backlog tickets no milestone needs). Main-path steps come first.
@@ -108,7 +109,10 @@ Write in the user's language, in chat:
 - Open: <ticket or question> · <link>
 
 **Open questions**
-- <who asked whom> · <date> · <link>
+- <who asked whom> · <date> · <source link> · last reply: <who, date, gist> or "none"
+
+**Unsourced**                                  ← only when a reader returned some
+- <the point said to be open> · written in <doc, note or ticket> · no message asks it
 ```
 
 Close with the `unavailable` lines in one line, then step 1 again in one sentence. Outside a

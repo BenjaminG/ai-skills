@@ -5,6 +5,22 @@ user's identity on each tool. Each returns lines `<date> · <fact> · <link>`, t
 questions, then `unavailable: <reason>` for each part it could not read. A replay drops every item
 dated after the window's end, and counts what it dropped.
 
+## Open questions
+
+Every reader applies these rules. An open question has a **source**: the Slack message, the tracker
+comment or the typed session prompt where a person asked it. Return each as
+`<asker> → <asked> · <date> · <source link> · last reply: <who, date, gist> or none`, with the
+names read from the messages themselves.
+
+- A line in a doc, a memory note or a ticket description that calls a point open ("Still open",
+  "open:", "TBD") is a lead. Search Slack, the tracker comments and the meeting notes for the
+  message that asked it. Found: that message is the source. None: return the point under
+  `unsourced:`, with where it is written. Agents write such lines too, and copies spread them.
+- Before calling a question open, read its whole thread up to the window's end and the comments of
+  the tickets it names. An answer from the person asked, or from whoever decides the topic, closes
+  it, in any thread or comment. A redirection ("need to ask the AMs") keeps it open, now addressed
+  to the people it names, until a decider answers.
+
 ## Tracker and GitHub
 
 The tool comes from `docs/agents/issue-tracker.md` of the main worktree.
@@ -30,8 +46,8 @@ user once with AskUserQuestion (the near channel names as options, plus "none"),
 answer so the main session stores it.
 
 Read the channel's messages and threads in the window. Facts are decisions, announcements, requests
-and their answers. An **open question** is a question or a request without its answer in its thread, when one of
-these holds:
+and their answers. A question or a request is an **open question** (see Open questions above) when
+one of these holds:
 
 - the user asked it;
 - it mentions the user or waits on the user ("let me know when staging is OK"), and the user did
