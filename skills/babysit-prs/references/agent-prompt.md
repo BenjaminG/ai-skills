@@ -9,7 +9,7 @@ brackets when the row's `parent` is a PR number; drop the clause when `parent` i
 
 ---
 
-Think hard. You own PR #<n> end to end. **End to end ends at your push**, not at green CI.
+You own PR #<n> end to end. **End to end ends at your push**, not at green CI.
 
 Invoke `pr-feedback` on PR #<n> with `--auto confirmed`, then take its handoff through
 `pr-respond` with the same policy — it drafts through `humanizer`, folds through `fixup`,

@@ -10,32 +10,9 @@ argument-hint: "[base-branch] [--full] [--no-jev] [--force-fresh] [--ignore-scop
 
 This skill is a **gate**, not a fixer. It returns a verdict; it does not modify code.
 
-**Skill version**: `13`. v13: jscpd clone hints for `ponytail-reviewer` (Step 2a, `render.py clones`). `ponytail-exists` only grepped the names of added exports, so a body pasted under a new name went through; replaying 20 naboo PRs, jscpd found such copies on 11. The whole-repo scan (~6-8s) is filtered to clones of ≥10 lines that a + line touches, imports and file headers dropped; ponytail reads both sides before claiming one. Replaces the drywall plugin, which wraps the same jscpd but scans the whole repo with no diff filter. v12: renamed from `gate-wf` (state now in `~/.claude/quality-gate-state/`), and the Jev first pass runs by default: `--no-jev` opts out, and a missing key, skill or failed preflight turns it off with one warning line instead of stopping the gate. v11: rounds converge. A branch reviewed several times kept
-re-finding things: on 69 naboo runs, 21% of round-2+ findings repeated the last round
-and 42% sat on code the last round already saw. Now `render.py` carries the last
-round's findings forward by content anchor (still there → still open and still
-counted, without new skeptics; gone → listed as fixed), and from round 2 the style
-reviewers and rule synthesis read only what changed since the last round's commit —
-a tree diff, so a `/fixup` rewrite keeps the delta exact; a moved base falls back to
-a full review. Bug, security and migration keep the full branch diff: replaying
-PRs 16575/16728 showed the bugs a first round misses only come back on a full read.
-Round 1 (and any full review) runs `security-reviewer` a second time from the entry
-points (`@inward`), which found an auth bypass the default angle missed 2/2 vs 0/1.
-Round 3 with a BLOCKER left opens the report with a step-back line. `--full` forces
-a full review. v10: `--jev` routes the Verify phase through Jev
-(TypeSafe System One) before any skeptic spawns. `jev-verify`'s batch mode
-judges each finding over a ±80-line window — one HTTP call per finding, ~$0.042/M
-input tokens — and returns keep / kill / escalate. Only the escalate band
-(0.50–0.70 defect_real, or Jev saying it needs code outside the window, which is
-70% of findings even at ±80) falls back to tier-scaled sonnet skeptics, exactly
-as before. A cited rule finding keeps its own resistance floor (kill < 0.10).
-Every failure mode — API down, runner relay cut (per-row `msg_len` integrity
-check, the v9 lesson applied to the relay), unreadable file, missing row —
-routes to a sonnet skeptic: the jev path can only add skeptics, never silently
-lose a finding. With Jev off the gate's shape is byte-for-byte unchanged.
-Thresholds come from a 125-finding calibration corpus; retune them in
-`skills/jev-verify/scripts/jev_verify.py` (KILL_BELOW / KEEP_ABOVE /
-KILL_BELOW_CITED), not here. v9: Cache entries are keyed on this — bumping invalidates all caches at once. v9: the report is rendered by `scripts/render.py`, not transcribed by the model. Verdict math, ID assignment, the dismissal partition, refute-vote counts and the `--dismiss`/`--undismiss`/`--show-dismissed` flags all moved out of prose-and-`jq` into Python (`scripts/findings.py`, shared with `triage-findings`) — a model retyping 18 findings by hand was cutting identifiers mid-word (`…INITIATED_POundefined`), mangling badges (`[uns` for `[unverified]`) and truncating the closing tips, and no amount of format spec fixes a transcription problem. The report is now two levels: one scannable line per finding in the terminal, full detail in `$STATE_DIR/<branch>.report.md`. The model's only writing job is a 5-line French summary handed in via `--summary-file`, so it lands above the table instead of below it. v8: `context-checker` infers a rule's normative force from its phrasing instead of keying off MUST/SHOULD — a repo whose rule files are bare imperatives ("Never call `findById` for a document already available in the request pipeline") had its entire rule set produce nothing, and only 5 of 48 files in the case that motivated this mention `MUST` at all. It runs on `opus` with a ≤25-call budget in `MODE: synthesize` (documented-rule enforcement was the cheapest agent in the pipeline while being the most-reported class of review comment) and stays on sonnet for `MODE: annotate`. Discovery reaches `AGENTS.md`, `.claude/CLAUDE.md`, per-directory `AGENTS.md`, and one level of `@`-imports — a repo whose `AGENTS.md` is a one-line pointer had no root `CLAUDE.md` and so no rules at all. An unscoped rule file (no `paths:`) is now applicable to every diff instead of falling through all three strategies. The `## ADR` bundle section names which changed files each rule `binds:`, and a companion ADR contributes its own condensed body rather than inlining the multi-thousand-word record it points at. Synthesized findings go through the same dedup + adversarial verify as reviewer findings — a cited-rule BLOCKER was the only unrefutable finding in the gate and double-counted any line a reviewer already owned — with `agents/skeptic.md` told that a citation-backed finding is refutable only three ways. The ADR freshness fold hashes file contents instead of `git log`: a git-ignored rules dir (`.claude/rules/local/`) never invalidated the cache. v7: `CLAUDE.local.md` at the repo root joins the context bundle alongside `CLAUDE.md`, so a personal, git-ignored rule file reaches `context-checker` and its `MUST`/`SHOULD` clauses synthesize findings. The CLAUDE.md freshness fold now hashes file contents instead of `git log` — a git-ignored rule file has no commit, so the old fold silently no-opped and a rule edit served a stale cached verdict. Also: `adr/` joins `ADR_ROOT_CANDIDATES` and every ADR root is now walked recursively — a repo keeping its ADRs at `adr/`, or its rules in `.claude/rules/<domain>/`, had them read by nothing. Companions that `@`-reference another candidate are deduped. v6: `ponytail-reviewer` greps the repo for an existing equivalent of every export the diff adds (`ponytail-exists`) — duplication of code the repo already has was in no reviewer's scope. v5: `simplify-reviewer` and slop are un-merged into two reviewers (one rule set each), plus a new `ponytail-reviewer` on the over-engineering axis (`/ponytail-review`) — 6 base reviewers instead of 4. Rule ids are unchanged, so existing dismissals survive. v4: each reviewer reads a diff scoped to its concern (code reviewers get docs/snapshots/lockfiles stripped; React/a11y/i18n get a `.tsx/.jsx`-only diff) instead of the full diff — less context noise per agent. v3: the workflow runs from a static shipped script (`scripts/workflow.js`) instead of a model-generated one — deterministic shape, tier-scaled verify, working `--resume`.
+**Skill version**: `13`. Cache entries are keyed on this: bumping it invalidates all caches at once. Each
+bump gets an entry in `references/changelog.md`. The Jev thresholds live in
+`skills/jev-verify/scripts/jev_verify.py` (KILL_BELOW / KEEP_ABOVE / KILL_BELOW_CITED), not here.
 
 ## Prerequisites
 

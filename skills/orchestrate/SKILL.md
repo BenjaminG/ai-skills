@@ -140,8 +140,8 @@ hc read <name> --lines 0 | grep -oE 'ORCHESTRATE: (done|failed|question).*' | ta
 The request shows `<done|failed|question>` on screen, which the pattern does not match. A
 `question` line goes to step 4. Otherwise, run the profile's "Passed when" in the worktree.
 
-- **Passed**: close the tab with `hc kill <name>; hc rm <name>`, keep the worktree, run the
-  profile's "Then", and launch the next ready item.
+- **Passed**: leave the tab and its agent open, because the user handles the findings there. Keep the
+  worktree, run the profile's "Then", and launch the next ready item.
 - **Not passed**: leave the ticket, the tab and the agent as they are, keep what the check
   printed for the table, and carry on with the items it does not block. Layers above it stay
   unstarted.
@@ -160,8 +160,12 @@ permission prompt.
 A standalone layer opens its PR as soon as it passes. Stacked layers open theirs from the bottom
 up, once no layer is left or when the user asks earlier:
 
+Open each one from the layer's worktree with the repo's own PR skill (`create-pull-request` when it is
+installed, else `pr-create`), never a bare `gh pr create`: the skill owns the title, the body and the
+labels. Give it `<base>` as the target and, for a stacked layer, the PR number of the layer below as
+the parent PR. Then link the ticket:
+
 ```bash
-gh pr create --base <base> --head <branch> --title "…" --body "…"
 linear issue link <TICKET> <pr-url>
 ```
 
@@ -173,10 +177,11 @@ explicit paths if anything still needs a commit from a worktree, because `git ad
 
 The run ends when no item is ready or working. Print one table: item, skill, status (passed,
 failed, question pending, no PR, already done), the profile's "Then" or the result line's summary,
-and the tab left open when it did not pass.
+and the tab, still open.
 
 ## Resuming
 
 There is no state file of orchestrate's own. Branches, PRs and quality-gate state files are the
 state. Running the skill again on the same items resolves the batch again, and each profile's
-"Already done" row skips what is finished.
+"Already done" row skips what is finished. A tab left by an earlier run still holds its name: send the
+prompt there with `hc send` instead of starting a second agent.
