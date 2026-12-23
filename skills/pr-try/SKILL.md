@@ -82,7 +82,7 @@ For each scenario, in order:
    scenario ❌ with the cause noted.
 2. **Apply** the fix in the worktree, uncommitted. Wait for hot reload (restart the server in its
    pane when the change needs it), then set up the scenario again (step 1) and hand over.
-3. **Fold**: when the user answers `ok` on the retest, run the `fixup` skill on that change; the
+3. **Commit**: when the user answers `ok` on the retest, commit that change alone and push; the
    scenario is ✅. `ko` again → back to Diagnose.
 
 **Done when** every scenario is ✅, ❌ or ⏭️, or the user says `fini`.
@@ -93,7 +93,7 @@ For each scenario, in order:
 2. `browser_close`.
 3. Stop the server panes this run created (`ctrl+c`, then close them). Leave the worktree and every
    other pane.
-4. Report: the ticked checklist, the commits folded by `fixup`, the fixes still uncommitted in the
+4. Report: the ticked checklist, the commits pushed, the fixes still uncommitted in the
    worktree, and any change made to the local-app doc.
 
 **Done when** the data is restored, the panes this run created are gone, and the report is out.

@@ -50,7 +50,7 @@ See the [`skills` CLI docs](https://www.skills.sh/docs) for scoping flags (`-g` 
 | `pr-feedback` | Triage and classify PR review comments + CI |
 | `pr-respond` | Apply picked PR feedback + post replies/reactions/resolve |
 | `pr-comment` | Post quality-gate findings as a humanizer-drafted PR review |
-| `fixup` | Fold a fix into the commit that introduced it, force-push |
+| `fixup` | On request: fold a fix into the commit that introduced it, force-push |
 | `babysit-prs` | Event-driven watch driving open PRs to merge-ready |
 | `shots` | Before/after or feature-state screenshots of a PR, a branch or a feature in the local app, handed off as a folder ready to paste, or attached to the PR |
 | `pr-try` | Opens the local app on a PR in a visible browser, at each scenario's start state, so you test it by hand while Claude watches logs and fixes |

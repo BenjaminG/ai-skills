@@ -1,12 +1,12 @@
 ---
 name: fixup
-description: Fold an uncommitted fix into the commit that introduced the code, so the branch reads as if the bug never existed. Finds the introducing commit, runs `--fixup` plus `--autosquash` (or `--amend` at the tip), then force-pushes with lease. Use for every fix on an unmerged branch, whether it came from bot review feedback, a CI failure, or a bug (a fix for human review feedback gets a new commit instead), and whenever asked to amend, fold, squash into, or fixup a commit.
+description: Fold an uncommitted fix into the commit that introduced the code, so the branch reads as if the bug never existed. Finds the introducing commit, runs `--fixup` plus `--autosquash` (or `--amend` at the tip), then force-pushes with lease. Use only when asked by name to amend, fold, squash into, or fixup a commit. Any other fix on a branch gets a new commit.
 argument-hint: "[--no-push]"
 ---
 
 # Fixup
 
-A fold puts the fix in the commit that introduced the code. Every fix on an unmerged branch gets folded, never appended. That covers bot review feedback, CI failures, and bugs found along the way. The one exception is human review feedback: it goes in a new commit on top, so the reviewer sees what changed since their review.
+A fold puts the fix in the commit that introduced the code. It runs on request only: a PR that is squash-merged gains nothing from it, and a force-push hides from reviewers what changed. It earns its place where the commits themselves survive: a repo that merges or rebases without squashing, or a branch whose commits are reviewed one by one.
 
 ## 1. Find the introducing commit
 

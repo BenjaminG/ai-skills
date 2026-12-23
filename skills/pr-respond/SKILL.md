@@ -38,14 +38,13 @@ Replies are drafted through the `humanizer` skill (see below) — that dependenc
 ```
 ## Batch — PR #<n>
 ### Code (<k> files)                    one line of delta per file
-### Commit + push                       human items: one new commit, its message;
-                                        bot items: <n> fixups → <m> original commits;
-                                        git push (--force-with-lease if folded), <old> → <new>
+### Commit + push                       one new commit, its message;
+                                        git push, <old> → <new>
 ### Reply to @<login> (thread <id>)     the humanizer draft, the reaction,
                                         resolved or left open
 ```
 
-Step 1's edits are **local**: they come before the preview because they are what makes it concrete. Everything that leaves the machine — `commit`, `rebase`, `push`, replies, reactions, resolutions — comes after the confirmation. Under `--auto`, that confirmation is the policy the caller already gave.
+Step 1's edits are **local**: they come before the preview because they are what makes it concrete. Everything that leaves the machine — `commit`, `push`, replies, reactions, resolutions — comes after the confirmation. Under `--auto`, that confirmation is the policy the caller already gave.
 
 Show the **one batch preview**, then post everything only after a **single** confirmation. One confirmation covers all three blocks. Under `--auto <policy>`, passed through by `pr-feedback`, the caller has already authorized the batch. Show the preview and proceed without waiting — within the limit that policy carries: a **human-authored** item is never in the batch. Every bot item in it is replied to, reacted to and resolved — including a claim confirmed as real but deliberate, which your reply settles. The one exception is an item whose reply ends in a question only the author can answer, which is replied to, **left open** and reported as **held**.
 
@@ -53,14 +52,9 @@ Show the **one batch preview**, then post everything only after a **single** con
 
 ## Ship the code first
 
-A reply saying "applied" is a lie until the code is on the remote. The reviewer clicks the thread and sees the old line. So once the batch is confirmed, and before any reply goes out, ship every code change. Who wrote the item decides how:
+A reply saying "applied" is a lie until the code is on the remote. The reviewer clicks the thread and sees the old line. So once the batch is confirmed, and before any reply goes out, ship every code change in one new commit on top, whoever wrote the item, and push without force. Never rewrite the commits already there: a reviewer reads the new commit to see what changed since their review, and the squash merge flattens the branch anyway.
 
-- **Human item → one new commit on top, never folded.** The reviewer reads that commit to see what changed since their review; a fold rewrites the commit they already approved and hides the change. Stage only the human items' hunks (`git add -p` when a file carries both kinds) and commit them first, so the rebase below leaves that commit at the tip.
-- **Bot item, CI check → `fixup` skill.** It folds each change into the commit that introduced it and force-pushes with lease. Nobody re-reads a bot's thread, so the branch reads as if the bug never existed.
-
-Only human items changed code: push without force.
-
-If `fixup` stops, whether on a merged-base commit, a rebase conflict, or a non-empty verify diff, post nothing. Report the blocker and leave the threads open.
+If the commit or the push fails (a hook, a remote that moved), post nothing. Report the blocker and leave the threads open.
 
 If no item changed code, meaning everything was `reply`, `decline`, or `defer`, skip straight to posting.
 

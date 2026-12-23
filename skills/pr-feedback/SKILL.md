@@ -150,8 +150,8 @@ Find the consumer there and the claim is **refuted**, evidence `#<child>` plus t
 alibi, and code that no PR in the stack ever uses is dead today.
 
 The other direction matters as much. A **confirmed** defect on lines this PR did not introduce —
-they belong to the parent's commits, outside `base..HEAD` — is not this PR's to fix: folding it here
-rewrites the parent's history under it, and `fixup` refuses that by design. Verdict stays confirmed,
+they belong to the parent's commits, outside `base..HEAD` — is not this PR's to fix: a commit here
+leaves the parent PR broken and hides the fix from its reviewers. Verdict stays confirmed,
 disposition becomes `reply` naming the parent PR as where the fix belongs.
 
 ### The smallest fix that holds
@@ -321,7 +321,7 @@ Under `--auto`, skip that prompt. Mark each row selected or held, then list the 
   or `git push`. The picks leave by one door: `pr-respond`, whose dispositions are the whole
   outward surface — a `defer` is a note in the report, not a Linear issue; a `reply (hand back)`
   is a draft, not a posted comment. Anything beyond that, the user asks for by name.
-- **Do not reimplement `pr-respond`.** Doing its work inline — editing, folding, pushing,
+- **Do not reimplement `pr-respond`.** Doing its work inline — editing, committing, pushing,
   replying — bypasses `humanizer`, the batch preview and the confirmation, which exist only there.
   If `pr-respond` cannot be invoked, stop and say so — under `--auto`, that means reporting the
   item as **blocked**, not abandoning it quietly. Never carry on by hand.

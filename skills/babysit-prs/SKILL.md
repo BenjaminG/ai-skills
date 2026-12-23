@@ -1,6 +1,6 @@
 ---
 name: babysit-prs
-description: Drive every open PR to merge-ready without polling by hand. Follows the transitions the shared pr-dash Scan service writes, through a persistent Monitor, and hands each PR that has bot feedback or a red check to its own subagent, which answers, folds and pushes on its own. Human reviews are counted, never touched. Use when asked to babysit, watch, or surveiller open PRs, or to keep them moving until they can merge.
+description: Drive every open PR to merge-ready without polling by hand. Follows the transitions the shared pr-dash Scan service writes, through a persistent Monitor, and hands each PR that has bot feedback or a red check to its own subagent, which fixes, answers and pushes on its own. Human reviews are counted, never touched. Use when asked to babysit, watch, or surveiller open PRs, or to keep them moving until they can merge.
 argument-hint: "[--once] [--include-drafts] [PR…]"
 ---
 
@@ -96,7 +96,7 @@ and an agent would have nothing to say that the State has not said.
 `agent_running: true` is the mute file still on disk: an agent is alive on that PR and has not
 reported. It keeps `needs_agent: true` the whole time it works — its threads only clear as it
 answers them — so spawning on `needs_agent` alone puts a second agent on a branch the first is
-about to force-push. Leave it. A live agent also outranks
+about to push. Leave it. A live agent also outranks
 bottom-first: it already holds the branch, so a lower PR waits its turn rather than preempting it.
 A mute nothing has lifted within the hour is a dead agent, and the Scan service drops it on its own.
 
@@ -142,7 +142,7 @@ own `pr-feedback` triage on the current state.
 
 Killing it is also what keeps the name honest: `pr-<n>` is one agent per PR, so **a name collision
 means an agent is still alive on that PR** — leave that PR alone. Never accept a suffixed name
-(`pr-<n>b`): that suffix is a second agent about to force-push the branch the first one holds.
+(`pr-<n>b`): that suffix is a second agent about to push to the branch the first one holds.
 
 At the very first pass — the only moment every PR needs triage at once — spawn in waves of about
 four. After that the regime is quiet: one agent at a time, usually none.
@@ -208,8 +208,7 @@ old `~/.claude/pr-state/` directory is abandoned as is.
 | The one-manager lock | `scripts/watch.sh` |
 | Rebasing a conflicting branch onto its base | the PR's agent, directly |
 | Fetching threads, verdicts, P1/P2/Nit, the dismissals registry | `pr-feedback`, inside the PR's agent |
-| Code changes, replies, reactions, resolving threads | `pr-respond` |
-| Finding the introducing commit, fold, force-push | `fixup` |
+| Code changes, commit, push, replies, reactions, resolving threads | `pr-respond` |
 | Restacking children | `gh-stack` |
 | Terminal dashboard | `pr-dash` (no arguments) |
 | Spawning, the watch, stopping | here |

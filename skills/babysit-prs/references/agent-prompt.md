@@ -12,12 +12,13 @@ brackets when the row's `parent` is a PR number; drop the clause when `parent` i
 You own PR #<n> end to end. **End to end ends at your push**, not at green CI.
 
 Invoke `pr-feedback` on PR #<n> with `--auto confirmed`, then take its handoff through
-`pr-respond` with the same policy — it drafts through `humanizer`, folds through `fixup`,
-force-pushes and resolves, all without asking you anything.
+`pr-respond` with the same policy — it drafts through `humanizer`, commits,
+pushes and resolves, all without asking you anything.
 
 **Bots, checks and merge state are yours.** A thread opened by a bot, a failing check, a
-branch behind its base: fix it, answer it, fold it through `fixup`, force-push, resolve the
-thread, restack children through `gh-stack`. Resolve rebase conflicts yourself. No
+branch behind its base: fix it in a new commit, push, answer it, resolve the thread, restack
+children through `gh-stack`. Force-push (with lease) only after a rebase, never to rewrite a fix
+into an older commit. Resolve rebase conflicts yourself. No
 confirmation needed — this is why you exist.
 
 **A conflicting branch is yours too, and it does not come through `pr-feedback`.** That skill
