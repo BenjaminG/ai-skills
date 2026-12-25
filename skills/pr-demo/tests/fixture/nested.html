@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fixture: nested scrollers and a tall dialog</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; overflow: hidden; font: 14px/1.5 -apple-system, "Helvetica Neue", Arial, sans-serif; color: #1f2937; background: #f5f6f8; }
+  /* the shell clips what overflows it, and the page and the list both scroll: scrollIntoView moves all three */
+  #shell { height: 100vh; overflow: hidden; }
+  #page { height: calc(100vh + 60px); overflow: auto; }
+  #list { height: calc(100vh + 80px); overflow: auto; background: #fff; }
+  #list p, #box p { margin: 0; padding: 14px 40px; border-bottom: 1px solid #e5e7eb; }
+  #box { height: 200px; margin: 40px; overflow: auto; background: #fff; }
+  button { padding: 9px 16px; border: 0; border-radius: 7px; background: #4f46e5; color: #fff; font: inherit; cursor: pointer; }
+  dialog { width: 780px; height: 800px; border: 0; border-radius: 12px; padding: 32px; }
+  dialog::backdrop { background: rgba(17, 24, 39, .45); }
+  label { display: block; margin: 18px 0 6px; }
+  input { width: 100%; padding: 9px; border: 1px solid #d1d5db; border-radius: 7px; font: inherit; }
+</style>
+</head>
+<body>
+<div id="shell"><div id="page"><div id="list"></div><div style="height:900px"></div><div id="box"></div></div></div>
+<dialog aria-label="Edit terms">
+  <strong>Edit terms</strong>
+  <label for="deposit">Deposit</label><input id="deposit">
+  <label for="balance" style="margin-top:480px">Balance</label><input id="balance">
+</dialog>
+<script>
+  const rows = (id, n) => { document.getElementById(id).innerHTML = Array.from({ length: n }, (_, i) => `<p id="${id}-${i}">Term ${i} of the ${id}</p>`).join(''); };
+  rows('list', 80); rows('box', 30);
+  document.getElementById('list-40').innerHTML = '<button onclick="document.querySelector(\'dialog\').showModal()">Edit terms</button>';
+</script>
+</body>
+</html>

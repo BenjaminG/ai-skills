@@ -15,12 +15,13 @@ async (page) => {
   await ctx.addInitScript(() => {
     window.addEventListener('DOMContentLoaded', () => {
       const style = document.createElement('style');
-      style.textContent = 'nextjs-portal, .tsqd-open-btn-container, [aria-label="Open React Query Devtools"] { display: none !important }';
+      style.textContent = 'nextjs-portal, .tsqd-open-btn-container, [aria-label="Open React Query Devtools"], [aria-label="Open Tanstack query devtools"] { display: none !important }';
       document.head.appendChild(style);
     });
   });
 
   const p = await ctx.newPage();
+  await p.bringToFront(); // a covered window paints late: the video freezes and drifts from the markers
   // A wrong locator fails in 10 s, not Playwright's 30: server work passes its own timeout.
   p.setDefaultTimeout(10000);
   const video = p.video();
@@ -70,14 +71,27 @@ async (page) => {
   const reveal = async (locator) => {
     await locator.waitFor();
     await locator.evaluate((el) => new Promise((done) => {
-      const r = el.getBoundingClientRect();
-      if (r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth) return done();
+      const onScreen = () => {
+        const r = el.getBoundingClientRect();
+        return r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth;
+      };
+      if (onScreen()) return done();
       // Where each scrolling ancestor ends: jump there, read it, jump back, then glide.
       const nodes = [];
       for (let n = el.parentElement; n; n = n.parentElement) nodes.push(n);
       if (!nodes.includes(document.scrollingElement)) nodes.push(document.scrollingElement);
       const from = nodes.map((n) => [n.scrollLeft, n.scrollTop]);
       el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      // It centers the element in every ancestor, so an outer page slides under an inner list, and a
+      // clipped wrapper shows a blank band: keep the nearest scroller's move, and an outer one's only
+      // when the element is off screen without it.
+      const nearest = nodes.find((n) => n === document.scrollingElement || (/auto|scroll/.test(getComputedStyle(n).overflowY) && n.scrollHeight > n.clientHeight));
+      nodes.forEach((n, i) => {
+        if (n === nearest) return;
+        const to = [n.scrollLeft, n.scrollTop];
+        n.scrollTo({ left: from[i][0], top: from[i][1], behavior: 'instant' });
+        if (!/hidden|clip/.test(getComputedStyle(n).overflowY) && !onScreen()) n.scrollTo({ left: to[0], top: to[1], behavior: 'instant' });
+      });
       const moves = nodes.map((n, i) => ({ n, x0: from[i][0], y0: from[i][1], x1: n.scrollLeft, y1: n.scrollTop, css: n.style.scrollBehavior }))
         .filter((m) => m.x0 !== m.x1 || m.y0 !== m.y1);
       for (const m of moves) { m.n.style.scrollBehavior = 'auto'; m.n.scrollTo(m.x0, m.y0); }
@@ -115,6 +129,18 @@ async (page) => {
     }
     markers.push({ kind: 'focus', label, start: at(), end: at(), box, ...(box && !zoom ? { zoom: false } : {}) });
     lit = box ? { locator, box } : null;
+  };
+  // Hold the camera on this element until the next frame, whatever is clicked, typed or ringed in between
+  // (null: the whole page). A box ({ x, y, width, height }) frames a dialog whose height changes.
+  const frame = async (target) => {
+    unlight();
+    let start = at(), box = target;
+    if (target?.waitFor) {
+      await target.waitFor();
+      start = at(); // the camera leaves as the page scrolls or the dialog opens, not after
+      box = await reveal(target);
+    }
+    markers.push({ kind: 'frame', label: '', start, end: start, box });
   };
   const scroll = async (locator) => { unlight(); await reveal(locator); };
   const press = async (key) => { unlight(); await p.keyboard.press(key); }; // Escape closes a lit dialog

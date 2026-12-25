@@ -120,6 +120,8 @@ and the scenario with its helpers, then run it through `browser_run_code_unsafe`
   the page moves under it. The helpers scroll only when the element is off screen, in a glide the
   camera films. `scrollIntoViewIfNeeded`, `scrollBy`, `scrollTo` and `mouse.wheel` move the page in
   one frame: only inside a `cut`.
+- `frame(locator)` holds the camera on an element until the next `frame`, in place of the zooms on each
+  click: use it when the actions sit in one dialog or form the reviewer should see whole.
 - `scenario(title, fn, subtitle)` around each scenario when there are several: a card names it.
 
 A scenario opens on its start screen, whole and still: what takes the page there (closing the

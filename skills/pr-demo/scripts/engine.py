@@ -19,6 +19,8 @@ Markers come from assets/record.js:
   act      a click or a typing, with the element's box: the camera zooms on it
   focus    showcase: ring an element and zoom deeper on it (zoom false: ring only; box null: off);
            overrides the acts
+  frame    the camera holds on this box until the next frame (box null: the whole page). In a chapter
+           with one, only frames move the camera: acts do not zoom, a focus only rings
   move     the cursor going from one point to another, and its shape there; click: the cursor pressing
 """
 import argparse
@@ -41,6 +43,7 @@ START_CLEAR = 1.0   # and opens on it for this long before any zoom
 MIN_ZOOM = 0.8      # an act with less room than this before the zoom-out gets no zoom
 REZOOM = 1.5        # a zoom-out the next zoom follows this soon is dropped: the camera stays in, unless
                     # a wait or a cut forces it out
+FRAME_OPEN = 0.5    # a frame set this soon in a chapter opens it: no move from the whole page
 JUMP = 1.0          # mean difference (ffmpeg scdet's mafd) of a frame that changes at once...
 JUMP_ALONE = 2.5    # ...this many times more than each of the two frames on either side: a glide
                     # (scroll, zoom) changes every frame a little, a jump one frame a lot
@@ -190,6 +193,14 @@ def out_times(spans, rate, entries):
     return out
 
 
+def frames(markers, cs, ce, spans, rate):
+    """The chapter's framings in output time: [{t, box}], box None = whole page."""
+    inside = sorted((m for m in markers if m["kind"] == "frame" and cs <= m["start"] < ce), key=lambda m: m["start"])
+    out = out_times(spans, rate, [{"t": m["start"], "box": m.get("box")} for m in inside])
+    opening = [f for f in out if f["t"] < FRAME_OPEN]
+    return [{**f, "t": 0.0} for f in opening[-1:]] + out[len(opening):]
+
+
 def cursor(markers, cs, ce, spans, rate):
     """The cursor the stage draws, in output time: its moves and its clicks."""
     def o(t):
@@ -224,6 +235,9 @@ def build(shots, recs, want=None, max_rate=MAX_RATE, tail=0.0):
             dur = max(w or natural, read_time([s.get("caption")]))
             shot["map"], rate, dur = knots(spans, dur, max_rate, tail)
             shot["focus"] = out_times(spans, rate, zooms(rec["markers"], cs, ce, spans[0][0] + START_CLEAR))
+            framed = frames(rec["markers"], cs, ce, spans, rate)
+            if framed:
+                shot["frame"] = framed
             shot["cursor"] = cursor(rec["markers"], cs, ce, spans, rate)
             shot["rec"] = name
         shot["start"], shot["dur"] = round(t, 3), round(dur, 3)
@@ -413,6 +427,14 @@ def self_test():
     # A ring-only focus keeps its flag for the stage and still silences the act under it.
     z = zooms([act(12, 13, 1), {"kind": "focus", "label": "row", "start": 11, "end": 11, "box": box(9), "zoom": False}], 10, 20, 11)
     assert [(e["t"], e["light"], e.get("zoom")) for e in z] == [(11, True, False)], z
+
+    # Frames: the last one set before FRAME_OPEN opens the chapter, the next one keeps its time. The 4 s
+    # load cut is out of the clock, and one set as the chapter ends is the next chapter's. No frame, no key.
+    fr = lambda s, n: {"kind": "frame", "label": "", "start": s, "end": s, "box": n and box(n)}  # noqa: E731
+    framed = {**rec, "markers": rec["markers"] + [fr(11, 1), fr(14.2, 2), fr(16, 3), fr(17, None), fr(30, 4)]}
+    f = build([{"id": "c1", "kind": "chapter"}], {"main": framed})["shots"][0]["frame"]
+    assert [(e["t"], e["box"] and e["box"]["x"]) for e in f] == [(0.0, 2), (2.0, 3), (3.0, None)], f
+    assert "frame" not in build([{"id": "c1", "kind": "chapter"}], {"main": rec})["shots"][0]
 
     # Jumps, on a card then a chapter with a cut 5 s in, every frame a little noisy. Found: a frame
     # alone in changing much, and the cut. Left out: a change in the card, one at the shot change, a

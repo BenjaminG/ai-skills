@@ -3,7 +3,8 @@
 // cut, a 2.5 s save in a wait, a lit focus far below the fold and a click back at the top), builds
 // the timeline with scripts/engine.py and renders it with scripts/render.js. Leaves tests/out/ to
 // open: markers.json, timeline.json, demo.mp4, sheet.png, jumps.png, and at-<t>.png frames in the
-// middle of a zoom and on the final, zoomed-out result.
+// middle of a zoom and on the final, zoomed-out result. Then films tests/fixture/nested.html (nested
+// scrollers, a tall dialog framed beside a lower third) into tests/out/framed/.
 // Usage: NODE_PATH=<dir holding playwright> node skills/pr-demo/tests/e2e.js
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -176,6 +177,76 @@ const SCENARIO = `
   const fromRetake = joined.shots[3].start + 1;
   run('node', [path.join(ROOT, 'scripts', 'render.js'), takesTl, '--at', String(fromRetake)]);
   assert.ok(fs.existsSync(path.join(TAKES, `at-${fromRetake}.png`)), 'the retake does not render');
+
+  // Nested scrollers: only what must move does, on camera. A framed dialog: whole, beside the lower
+  // third, and the camera holds still through the clicks and typings in it.
+  const FRAMED = path.join(OUT, 'framed');
+  fs.mkdirSync(FRAMED);
+  const nested = await film(`
+    const tops = () => p.evaluate(() => ['shell', 'page', 'list', 'box'].map((id) => document.getElementById(id).scrollTop));
+    const d = p.getByRole('dialog');
+    await cut('load', () => p.goto(${JSON.stringify(APP.replace('app.html', 'nested.html'))}));
+    await scenario('Scroll', async () => {
+      await frame(p.locator('#list-2'));
+      await p.waitForTimeout(1500);
+      await scroll(p.locator('#list-40'));
+      markers.push({ kind: 'probe', label: 'list', start: at(), end: at(), tops: await tops() });
+      await p.waitForTimeout(1500);
+    });
+    await scenario('Edit', async () => {
+      await click(p.getByRole('button', { name: 'Edit terms' }));
+      await frame(d);
+      await p.waitForTimeout(2000);
+      await type(p.getByLabel('Deposit'), '24');
+      await focus('balance', p.getByLabel('Balance'));
+      await p.waitForTimeout(1000);
+      await type(p.getByLabel('Balance'), '76');
+      await press('Escape');
+      await frame(null);
+      await p.waitForTimeout(1600);
+    });
+    await scenario('Deep', async () => {
+      await scroll(p.locator('#box-25'));
+      markers.push({ kind: 'probe', label: 'box', start: at(), end: at(), tops: await tops(), box: await p.locator('#box-25').boundingBox() });
+      await p.waitForTimeout(500);
+    });
+  `);
+  assert.ok(!nested.failed, `the nested take failed: ${JSON.stringify(nested.failed)}`);
+  const probes = nested.markers.filter((m) => m.kind === 'probe');
+  assert.deepStrictEqual(probes[0].tops.slice(0, 2), [0, 0], `the shell or the page moved with the list: ${probes[0].tops}`);
+  assert.ok(probes[0].tops[2] > 500, 'the list did not scroll');
+  assert.ok(probes[1].tops[0] === 0 && probes[1].tops[1] > 0 && probes[1].tops[3] > 0, `the page and the box both scroll to a row below both folds: ${probes[1].tops}`);
+  assert.ok(probes[1].box.y >= 0 && probes[1].box.y + probes[1].box.height <= 900, `the deep row is off screen: ${JSON.stringify(probes[1].box)}`);
+  const framedTl = path.join(FRAMED, 'timeline.json'), framedMp4 = path.join(FRAMED, 'demo.mp4');
+  fs.writeFileSync(path.join(FRAMED, 'markers.json'), JSON.stringify(nested, null, 1));
+  run('python3', [engine, 'demo', path.join(FRAMED, 'markers.json'), '--out', framedTl]);
+  const ft = JSON.parse(fs.readFileSync(framedTl, 'utf8'));
+  for (const s of ft.shots) if (s.kind === 'chapter') Object.assign(s, { lower: true, label: '01', kicker: 'Ops', caption: 'Pay the partner in several steps', subtitle: 'Change one payment, the balance adjusts.' });
+  fs.writeFileSync(framedTl, JSON.stringify(ft, null, 1));
+  run('node', [path.join(ROOT, 'scripts', 'render.js'), framedTl, framedMp4]);
+  const framedJumps = run('python3', [engine, 'jumps', framedMp4, framedTl, path.join(FRAMED, 'jumps.png')]);
+  assert.ok(!framedJumps.includes("'Scroll'"), `the list jumps instead of gliding:\n${framedJumps}`);
+  const scrollShot = ft.shots.find((s) => s.id === 'Scroll'), editShot = ft.shots.find((s) => s.id === 'Edit');
+  assert.strictEqual(scrollShot.frame[0].t, 0, 'a chapter that starts with a frame opens on it');
+  const [on, off] = editShot.frame, dialog = nested.markers.filter((m) => m.kind === 'frame' && m.box).at(-1).box;
+  const ffd = path.join(FRAMED, 'frames', 'main');
+  const fb = await chromium.launch();
+  const fstage = await fb.newPage({ viewport: { width: 1920, height: 1080 } });
+  await fstage.goto('file://' + path.join(ROOT, 'assets', 'stage.html'));
+  await fstage.evaluate((t) => window.load(t), { ...ft, recs: { main: { ...ft.recs.main, base: `file://${ffd}/`, frames: fs.readdirSync(ffd).length } } });
+  const shown = (lt) => fstage.evaluate(async ([t, b]) => {
+    await window.seek(t);
+    const img = document.querySelector('#shot'), r = img.getBoundingClientRect(), k = r.width / img.naturalWidth;
+    const low = document.querySelector('#lower').getBoundingClientRect(), scene = document.querySelector('#scene').style;
+    return { left: r.left + b.x * k, top: r.top + b.y * k, right: r.left + (b.x + b.width) * k, bottom: r.top + (b.y + b.height) * k,
+      low: { right: low.right, top: low.top }, move: scene.transform, filter: scene.filter };
+  }, [editShot.start + lt, dialog]);
+  const held = await shown(on.t + 1.4);
+  assert.ok(held.left >= held.low.right && held.top >= 0 && held.right <= 1920 && held.bottom <= 1080, `the framed dialog is cropped or under its title: ${JSON.stringify(held)}`);
+  for (let t = on.t + 1.4; t < off.t; t += 0.25) assert.strictEqual((await shown(t)).move, held.move, `the camera moves ${(t - on.t).toFixed(2)}s after the frame`);
+  assert.strictEqual((await shown(on.t + 0.65)).filter, 'none', 'a framed move is blurred');
+  await fb.close();
+  run('node', [path.join(ROOT, 'scripts', 'render.js'), framedTl, '--at', (editShot.start + on.t + 1.6).toFixed(2)]);
 
   const midZoom = add.start + zoomed[1].t + 1.1;     // the camera has panned onto the second field
   const result = add.start + add.dur - 0.3;          // the saved venue, whole page

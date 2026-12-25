@@ -16,9 +16,8 @@ one feature, longer for an exhaustive tour. It runs as a sequence of **shots**, 
   leaving for the action. With `"titles": "lower"` in the script, the title sits instead in a lower
   third, a dark card at the bottom left, for the whole chapter, its bar filling as the chapter plays,
   and the action starts at once. The app plays in a window on a gradient of the brand's color. The camera films the whole scene, Screen Studio
-  style: it zooms in on the first click or typing, stays zoomed and pans while the actions follow each
-  other, rings the element the voice is about and zooms deeper on it (or only rings it), and blurs its
-  fast moves. A drawn cursor
+  style: it holds one **framing** per idea (a dialog whole, a section of the page), glides slowly to the
+  next, and rings the element the voice is about. A drawn cursor
   glides between the clicks, as a hand on links and buttons and a text bar on fields.
 
 The montage is pr-demo's engine (`$DEMO/scripts/engine.py`, `assets/stage.html`, `scripts/render.js`);
@@ -78,21 +77,35 @@ Write `DIR/script.json`:
 {"lang": "en", "voice": true, "titles": "full", "shots": [
   {"id": "intro", "kind": "card", "kicker": "Weekly update · Nov 6, 2026", "title": "Redesign pod",
    "subtitle": "This week's progress", "badges": ["Work in progress"], "voice": "..."},
-  {"id": "before", "kind": "chapter", "rec": "before", "label": "Before", "caption": "Split across five tabs",
-   "show": "the old deal page, tab by tab", "voice": "..."},
-  {"id": "twin", "kind": "chapter", "caption": "What your twin needs from you", "kicker": "Deal page",
-   "subtitle": "The three things to do before the call.", "show": "zoom on the focus card", "voice": "..."},
+  {"id": "before", "kind": "chapter", "rec": "before", "label": "Before", "caption": "Five tabs to prepare one call",
+   "kicker": "Sales", "show": "the old deal page, tab by tab", "voice": "..."},
+  {"id": "twin", "kind": "chapter", "caption": "Know what to do before the call", "kicker": "Sales",
+   "subtitle": "The three open points of the deal, on one card.", "show": "the focus card, framed", "voice": "..."},
   {"id": "outro", "kind": "card", "title": "One page.", "accent": "The whole deal.", "kicker": "AM Twin", "voice": "..."}
 ]}
 ```
 
-- `caption`: six words at most, a noun phrase. `show`: what the camera does, for you and the user.
-- `voice`: one or two spoken sentences, 25 words at most, in `lang`. With `--no-voice`, set
+- `kicker`: the chapter's **persona**, who uses this screen (`Ops`, `Client`), in one or two words. A
+  full-screen title does not show it: there, the voice line names them.
+- `caption`: what the persona gains, in words they say at work, eight words at most. It passes when
+  someone who has never seen the feature reads it alone and can tell what the persona can now do, and
+  when the screen under it shows that very thing. A chapter whose gain resists being written that way
+  is part of another one's: merge it, or cut it. In a lower third, a `\n` sets the line break.
+
+  | Describes the interface: rewrite | Says what the persona gains |
+  |---|---|
+  | One form, one save | Lower a fee and the quote follows |
+  | Every payment is listed | Payment terms are clear before booking |
+  | Cancellation and other terms | Know what cancelling costs, day by day |
+
+- `show`: what the camera frames, for you and the user.
+- `voice`: one or two spoken sentences, 25 words at most, in `lang`: the persona's situation, then what
+  the screen shows them doing. With `--no-voice`, set
   `"voice": false` and write no `voice` field.
 - `rec`: `before` for a chapter filmed on the base branch; `main` (the default) otherwise.
 - `titles`: `full` (the default) opens each chapter on its title over the whole screen. Set `lower`
   for five chapters or more in about a minute: the title stays up in a lower third and costs no
-  time. A lower third shows the pill text and `kicker` (a section name, two words), the `caption`, and
+  time. A lower third shows the pill text and `kicker`, the `caption`, and
   `subtitle` (one sentence, 12 words at most); a full-screen title shows neither `kicker` nor `subtitle`.
 
 Pass the captions, card texts and voice lines through the `humanizer` skill. Then show
@@ -125,20 +138,24 @@ What a theme may set is `$DEMO/references/theme.md`.
 ## 6. Record
 
 Copy `$DEMO/assets/record.js` to `DIR/record.js` (a re-take edits the existing one; one without a
-`reveal` helper predates the current engine: copy the template again and move its chapters into it)
+`frame` helper predates the current engine: copy the template again and move its chapters into it)
 and write the scenario with pr-demo's helpers. Then:
 
 - wrap each chapter in `await chapter('<shot id>', async () => { … })`, in script order, from the
-  chapter's start screen to its hold on the result. The chapter opens on that screen, whole and still:
+  chapter's start screen to its hold on the result. The chapter opens on that screen, still:
   what takes the page there (closing the last chapter's dialog, a navigation, a reload) goes in a
-  `cut` at its head, never in a `wait`, which plays a reload sped up. The montage holds the whole page
-  for a second before the first zoom;
-- act through `click` and `type`: the camera zooms on each of them on its own, and the cursor follows;
+  `cut` at its head, never in a `wait`, which plays a reload sped up;
+- set the framing with `await frame(locator)`, one per idea, the first right after the opening `cut`: the
+  camera holds the element whole, clear of the lower third, until the next `frame`, whatever is clicked,
+  typed or ringed meanwhile (`frame(null)`: the whole page). Frame the block the viewer reads (the
+  dialog, the section), not the field. After the click that opens a dialog, frame the dialog, then hold
+  4 s before the first action in it: the viewer reads the form first. A dialog whose tabs change its
+  height takes a fixed box, `frame({ x, y, width, height })`, as large as its tallest tab. A chapter
+  that sets no frame falls back to pr-demo's camera, which zooms on every click;
+- act through `click` and `type`: the cursor follows them;
 - call `await focus('<label>', locator)` when the voice turns to an element no click names (a card, a
-  result), and `await focus('<label>', null)` to end it: a focus rings its element and holds the camera
-  on it until the next `focus`, or until the page moves under it. To ring the element and keep the
-  whole page in view, pass `{ zoom: false }` as the third argument. Use it for an element large enough
-  to read without a zoom (a column, a card, a row of a table). A click, a `cut`, a `wait`,
+  result), and `await focus('<label>', null)` to end it: it rings the element inside the framing until the
+  next `focus`, or until the page moves under it. A click, a `cut`, a `wait`, a `frame`,
   `scroll(locator)` and `press(key)` end it; scroll and close dialogs through them, never `p.mouse.wheel` or
   `p.keyboard`. The helpers scroll only when the element is off screen, in a glide the camera films;
   `scrollIntoViewIfNeeded`, `scrollBy` and `scrollTo` move the page in one frame: only inside a `cut`;
@@ -194,8 +211,10 @@ NODE_PATH=<the app repo's node_modules holding playwright> node $DEMO/scripts/re
 Leave out `--voice-dir` with `--no-voice`. With pnpm, `NODE_PATH` is
 `$(ls -d <repo>/node_modules/.pnpm/playwright@*/node_modules | sort -V | tail -1)`.
 
-`--at` writes `DIR/at-<t>.png` in a second or two: pass the middle of each focus (the `focus`
-entries with `"light": true` in `timeline.json`) and read the frames. The zoom centers on the element the caption names. When a box
+`--at` writes `DIR/at-<t>.png` in a second or two: pass 1.5 s after each `frame` entry of
+`timeline.json`, where the camera has settled, and the middle of each focus (the `focus` entries with
+`"light": true`), and read the frames. Each framed element is whole and clear of the lower third, and is
+the thing the caption names. When a box
 misses, fix it in `main.json`, rebuild the timeline and check again with `--at`: no re-take, no full
 render. Then render the video, at 60 fps in four parts at once, about two seconds per second of video:
 
