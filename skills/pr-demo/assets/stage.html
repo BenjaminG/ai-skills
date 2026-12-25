@@ -59,7 +59,8 @@
            overflow: hidden; display: none; background: rgba(14, 16, 20, .94); color: #fff; box-shadow: 0 24px 60px rgba(0,0,0,.35); }
   #lower .bar { position: absolute; left: 0; top: 0; height: 5px; background: var(--accent); }
   #lower .kick { font-family: var(--font-mono); font-size: 18px; letter-spacing: .18em; text-transform: uppercase; color: var(--accent); }
-  #lower .head { font-family: var(--font-display); font-size: 48px; line-height: 1.1; margin-top: 12px; }
+  #lower .head { font-family: var(--font-display); font-size: 40px; line-height: 1.1; margin-top: 12px; white-space: pre-line; }
+  #lower .head, .title { text-wrap: balance; }
   #lower .sub { font-size: 24px; line-height: 1.35; color: rgba(255,255,255,.72); margin-top: 10px; }
   #cursor { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; pointer-events: none; }
   #cursor svg { position: absolute; display: none; overflow: visible; }
@@ -218,6 +219,33 @@
     if (at === null) return FULL;
     return between(from, to, spring((lt - at) / ZOOM));
   }
+  // A framed chapter (s.frame): one camera position per frame, held until the next, on a slow glide.
+  // The box is centered in the part of the screen its lower third leaves free: beside it or above it,
+  // whichever shows the box larger.
+  const FRAME_MOVE = 1.3, FRAME_ZOOM = 1.7;
+  const FREE = [{ x: 60, y: 40, w: 1800, h: 1000 }];
+  const FREE_LOWER = [{ x: 60, y: 40, w: 1800, h: 750 }, { x: 872, y: 30, w: 1010, h: 1020 }];
+  const PAST = { x: 80, y: 40 };   // the camera may leave the scene by this much to center a box
+  const glide = (x) => { x = clamp(x, 0, 1); return x < .5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2; };
+  function frameView(box, lower) {
+    if (!box) return FULL;
+    const b = onStage(box), room = (a) => Math.min(a.w / b.width, a.h / b.height);
+    const a = (lower ? FREE_LOWER : FREE).reduce((p, q) => (room(q) > room(p) ? q : p));
+    const s = clamp(room(a), 1, FRAME_ZOOM);
+    return { s,
+      x: clamp(b.x + b.width / 2 - (a.x + a.w / 2) / s, -PAST.x, SW - SW / s + PAST.x),
+      y: clamp(b.y + b.height / 2 - (a.y + a.h / 2) / s, -PAST.y, SH - SH / s + PAST.y) };
+  }
+  function frameAt(s, lt) {
+    let from = FULL, to = FULL, at = -Infinity;
+    for (const f of s.frame) if (f.t <= lt) {
+      const view = frameView(f.box, s.lower);
+      from = f.t === 0 ? view : between(from, to, glide((f.t - at) / FRAME_MOVE));
+      to = view; at = f.t;
+    }
+    return between(from, to, glide((lt - at) / FRAME_MOVE));
+  }
+
   // Motion blur along the camera's move: how far the screen's center travels in one frame, plus how
   // far its edges spread in a zoom, in output pixels. Under about 4 px a frame (a slow or short move)
   // none: a blur there only reads as the page going out of focus.
@@ -320,9 +348,10 @@
     Object.assign($('#frame').style, { top: `${F.y}px`, height: `${F.h}px` });
     $('#inner').style.transform = `scale(${FRAME})`;
 
-    const focus = s.focus || [], v = viewAt(focus, lt);
-    const [bx, by] = lt * TL.fps >= 1 ? blurFor(viewAt(focus, lt - 1 / TL.fps), v) : [0, 0];
+    const focus = s.focus || [], v = s.frame ? frameAt(s, lt) : viewAt(focus, lt);
+    const [bx, by] = !s.frame && lt * TL.fps >= 1 ? blurFor(viewAt(focus, lt - 1 / TL.fps), v) : [0, 0];
     const scene = $('#scene');
+    scene.style.background = s.frame ? 'none' : '';   // past its edge, the chapter's own background shows no seam
     scene.style.transform = `scale(${v.s}) translate(${-v.x}px, ${-v.y}px)`;
     // the filter blurs the scene before its transform scales it: divide by the zoom
     $('#mbg').setAttribute('stdDeviation', `${bx / v.s} ${by / v.s}`);

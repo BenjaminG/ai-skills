@@ -69,7 +69,7 @@ def table(script):
             name = f"card · {s.get('title', '')}"
             screen = " / ".join(t for t in engine.card_text(s) if t)
         else:
-            name = f"{lab[s['id']]} · {s.get('caption', '')}"
+            name = " · ".join(x.replace("\n", " ") for x in (lab[s["id"]], s.get("kicker"), s.get("caption"), s.get("subtitle")) if x)
             screen = s.get("show", "")
         cells = [s["id"], name, screen] + ([s.get("voice", "")] if voiced else []) + [f"{sec:g}"]
         rows.append("| " + " | ".join(c.replace("|", "\\|") for c in cells) + " |")
@@ -116,6 +116,8 @@ def with_intro(s):
     s["intro"] = INTRO
     s["map"] = [[0.0, s["map"][0][1]]] + [[later(o), r] for o, r in s["map"]]
     s["focus"] = [{**f, "t": later(f["t"])} for f in s["focus"]]
+    if "frame" in s:   # the one that opens the chapter is already there under the title
+        s["frame"] = [{**f, "t": f["t"] and later(f["t"])} for f in s["frame"]]
     s["cursor"] = {"moves": [{**m, "t0": later(m["t0"]), "t1": later(m["t1"])} for m in s["cursor"]["moves"]],
                    "clicks": [later(c) for c in s["cursor"]["clicks"]]}
     s["dur"] = later(s["dur"])
@@ -169,6 +171,10 @@ def self_test():
     # The title holds the chapter's first frame; its action, zooms and cursor all start INTRO later.
     assert c1["map"][0] == [0.0, c1["map"][1][1]] and c1["map"][1][0] == INTRO, c1["map"]
     assert c1["focus"][0]["t"] >= INTRO
+    # A frame that opens the chapter is there from the title on; a later one moves with the action.
+    framed = {**rec, "markers": rec["markers"] + [
+        {"kind": "frame", "label": "", "start": s, "end": s, "box": {"x": 1, "y": 2, "width": 3, "height": 4}} for s in (14, 17)]}
+    assert [f["t"] for f in build(script, [("main", framed)], None)["shots"][2]["frame"]] == [0.0, 3 + INTRO]
     # A retake of c1 alone: c1 plays from it, "before" from the first take.
     retake = {"video": "rec-2.webm", "total": 9, "markers": [{"kind": "chapter", "label": "c1", "start": 1, "end": 7}]}
     tl = build(script, [("main", rec), ("main", retake)], None)
@@ -184,6 +190,8 @@ def self_test():
     t = table({"voice": True, "shots": [{"id": "c1", "kind": "chapter", "caption": "The brief",
                                          "show": "brief card", "voice": "one two three four five six seven eight nine ten eleven twelve thirteen"}]})
     assert "| c1 | 01 · The brief | brief card |" in t and "| 7.1 |" in t, t
+    t = table({"voice": False, "shots": [{"id": "c1", "kind": "chapter", "kicker": "Ops", "caption": "Lower a fee?\nUpdate the quote", "subtitle": "In one place."}]})
+    assert "| 01 · Ops · Lower a fee? Update the quote · In one place. |" in t, t
     assert "Voice-over" not in table({**script, "voice": False})
     print("ok")
 
